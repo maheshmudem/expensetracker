@@ -1,0 +1,282 @@
+// THEME LOCK: light — source: domain signal (personal finance, consumer, clarity)
+// Scaffold.backgroundColor = AppTheme.backgroundLight — ALL screens
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+class AppTheme {
+  // Primary palette — deep green (money, growth, trust)
+  static const Color primary = Color(0xFF1B5E20);
+  static const Color primaryContainer = Color(0xFFA5D6A7);
+  static const Color primaryMuted = Color(0xFF4CAF50);
+  static const Color secondary = Color(0xFF00897B);
+  static const Color secondaryContainer = Color(0xFFB2DFDB);
+
+  // Semantic colors
+  static const Color success = Color(0xFF2E7D32);
+  static const Color warning = Color(0xFFE65100);
+  static const Color warningContainer = Color(0xFFFFE0B2);
+  static const Color error = Color(0xFFC62828);
+  static const Color errorContainer = Color(0xFFFFCDD2);
+
+  // Light surfaces
+  static const Color surfaceLight = Color(0xFFFFFFFF);
+  static const Color surfaceVariantLight = Color(0xFFF5F5F5);
+  static const Color backgroundLight = Color(0xFFF8F9FA);
+  static const Color outlineLight = Color(0xFFE0E0E0);
+  static const Color outlineVariantLight = Color(0xFFF0F0F0);
+
+  // Dark surfaces
+  static const Color surfaceDark = Color(0xFF1E2A1E);
+  static const Color surfaceVariantDark = Color(0xFF243024);
+  static const Color backgroundDark = Color(0xFF121812);
+
+  // Category colors
+  static const Color catFood = Color(0xFFEF6C00);
+  static const Color catTransport = Color(0xFF1565C0);
+  static const Color catShopping = Color(0xFF6A1B9A);
+  static const Color catHealth = Color(0xFFAD1457);
+  static const Color catEntertainment = Color(0xFF00838F);
+  static const Color catBills = Color(0xFF37474F);
+  static const Color catTravel = Color(0xFF2E7D32);
+  static const Color catOther = Color(0xFF795548);
+
+  static ThemeData get lightTheme => ThemeData(
+    useMaterial3: true,
+    colorScheme: const ColorScheme.light(
+      primary: primary,
+      onPrimary: Colors.white,
+      primaryContainer: primaryContainer,
+      onPrimaryContainer: Color(0xFF1A3A1A),
+      secondary: secondary,
+      onSecondary: Colors.white,
+      secondaryContainer: secondaryContainer,
+      onSecondaryContainer: Color(0xFF00201C),
+      surface: surfaceLight,
+      onSurface: Color(0xFF1A1A1A),
+      surfaceContainerHighest: surfaceVariantLight,
+      onSurfaceVariant: Color(0xFF555555),
+      error: error,
+      onError: Colors.white,
+      errorContainer: errorContainer,
+      outline: outlineLight,
+      outlineVariant: outlineVariantLight,
+      inverseSurface: Color(0xFF1A1A1A),
+      onInverseSurface: Colors.white,
+    ),
+    textTheme: GoogleFonts.ibmPlexSansTextTheme(
+      const TextTheme(
+        displayLarge: TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+        ),
+        displayMedium: TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+        ),
+        headlineLarge: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+        headlineMedium: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+        titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        titleSmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        bodyLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w400),
+        bodyMedium: TextStyle(fontSize: 13, fontWeight: FontWeight.w400),
+        bodySmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w400),
+        labelLarge: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+        ),
+        labelMedium: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.3,
+        ),
+        labelSmall: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+        ),
+      ),
+    ),
+    scaffoldBackgroundColor: backgroundLight,
+    appBarTheme: AppBarThemeData(
+      backgroundColor: surfaceLight,
+      elevation: 0,
+      scrolledUnderElevation: 1,
+      centerTitle: false,
+      titleTextStyle: GoogleFonts.ibmPlexSans(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: const Color(0xFF1A1A1A),
+      ),
+      iconTheme: const IconThemeData(color: Color(0xFF1A1A1A)),
+    ),
+    cardTheme: CardThemeData(
+      color: surfaceLight,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      margin: EdgeInsets.zero,
+    ),
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: surfaceVariantLight,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: outlineLight, width: 1),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: primary, width: 2),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: error, width: 1),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      labelStyle: const TextStyle(color: Color(0xFF777777), fontSize: 14),
+      hintStyle: const TextStyle(color: Color(0xFFAAAAAA), fontSize: 14),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: surfaceLight,
+      indicatorColor: primaryContainer,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return GoogleFonts.ibmPlexSans(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: primary,
+          );
+        }
+        return GoogleFonts.ibmPlexSans(
+          fontSize: 11,
+          fontWeight: FontWeight.w400,
+          color: const Color(0xFF777777),
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return const IconThemeData(color: primary, size: 22);
+        }
+        return const IconThemeData(color: Color(0xFF777777), size: 22);
+      }),
+      elevation: 4,
+      height: 68,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+    ),
+    dividerTheme: const DividerThemeData(
+      color: outlineVariantLight,
+      thickness: 1,
+      space: 0,
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: surfaceVariantLight,
+      selectedColor: primaryContainer,
+      labelStyle: GoogleFonts.ibmPlexSans(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(100)),
+      side: BorderSide.none,
+    ),
+  );
+
+  static ThemeData get darkTheme => ThemeData(
+    useMaterial3: true,
+    colorScheme: const ColorScheme.dark(
+      primary: primaryMuted,
+      onPrimary: Color(0xFF0A2A0A),
+      primaryContainer: Color(0xFF1B5E20),
+      onPrimaryContainer: Color(0xFFA5D6A7),
+      secondary: Color(0xFF4DB6AC),
+      onSecondary: Color(0xFF00201C),
+      surface: surfaceDark,
+      onSurface: Color(0xFFE6E6E6),
+      surfaceContainerHighest: surfaceVariantDark,
+      onSurfaceVariant: Color(0xFFAAAAAA),
+      error: Color(0xFFEF9A9A),
+      onError: Color(0xFF4A0000),
+      outline: Color(0xFF3A3A3A),
+      outlineVariant: Color(0xFF2A2A2A),
+      inverseSurface: Color(0xFFE6E6E6),
+      onInverseSurface: Color(0xFF1A1A1A),
+    ),
+    textTheme: GoogleFonts.ibmPlexSansTextTheme(
+      const TextTheme(
+        displayLarge: TextStyle(
+          fontSize: 36,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+          color: Color(0xFFE6E6E6),
+        ),
+        displayMedium: TextStyle(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.5,
+          color: Color(0xFFE6E6E6),
+        ),
+        headlineLarge: TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFFE6E6E6),
+        ),
+        headlineMedium: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFFE6E6E6),
+        ),
+        titleLarge: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFFE6E6E6),
+        ),
+        titleMedium: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFFE6E6E6),
+        ),
+        bodyLarge: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w400,
+          color: Color(0xFFE6E6E6),
+        ),
+        bodyMedium: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w400,
+          color: Color(0xFFAAAAAA),
+        ),
+        bodySmall: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: Color(0xFF888888),
+        ),
+      ),
+    ),
+    scaffoldBackgroundColor: backgroundDark,
+    appBarTheme: const AppBarThemeData(
+      backgroundColor: surfaceDark,
+      elevation: 0,
+      scrolledUnderElevation: 1,
+    ),
+    cardTheme: CardThemeData(
+      color: surfaceDark,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      margin: EdgeInsets.zero,
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: surfaceDark,
+      indicatorColor: const Color(0xFF1B5E20),
+      elevation: 4,
+      height: 68,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+    ),
+  );
+}
