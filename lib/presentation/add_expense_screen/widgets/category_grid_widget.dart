@@ -1,72 +1,27 @@
+import 'package:expensetracker/core/icons/category_icons.dart';
+import 'package:expensetracker/features/categories/domain/category.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../../../theme/app_theme.dart';
-
-class _CategoryItem {
-  final String label;
-  final IconData icon;
-  final Color color;
-
-  const _CategoryItem({
-    required this.label,
-    required this.icon,
-    required this.color,
-  });
-}
-
+/// Grid of selectable categories; the selection is a category id.
 class CategoryGridWidget extends StatelessWidget {
-  final String selectedCategory;
-  final ValueChanged<String> onCategorySelected;
-
+  /// Creates the grid for [categories].
   const CategoryGridWidget({
     super.key,
-    required this.selectedCategory,
+    required this.categories,
+    required this.selectedCategoryId,
     required this.onCategorySelected,
   });
 
-  static const List<_CategoryItem> _categories = [
-    _CategoryItem(
-      label: 'Food',
-      icon: Icons.restaurant_rounded,
-      color: AppTheme.catFood,
-    ),
-    _CategoryItem(
-      label: 'Transport',
-      icon: Icons.directions_car_rounded,
-      color: AppTheme.catTransport,
-    ),
-    _CategoryItem(
-      label: 'Shopping',
-      icon: Icons.shopping_bag_rounded,
-      color: AppTheme.catShopping,
-    ),
-    _CategoryItem(
-      label: 'Health',
-      icon: Icons.local_pharmacy_rounded,
-      color: AppTheme.catHealth,
-    ),
-    _CategoryItem(
-      label: 'Entertainment',
-      icon: Icons.play_circle_rounded,
-      color: AppTheme.catEntertainment,
-    ),
-    _CategoryItem(
-      label: 'Bills',
-      icon: Icons.receipt_long_rounded,
-      color: AppTheme.catBills,
-    ),
-    _CategoryItem(
-      label: 'Travel',
-      icon: Icons.flight_rounded,
-      color: AppTheme.catTravel,
-    ),
-    _CategoryItem(
-      label: 'Other',
-      icon: Icons.more_horiz_rounded,
-      color: AppTheme.catOther,
-    ),
-  ];
+  /// Categories to offer, in display order.
+  final List<Category> categories;
+
+  /// Id of the selected category, or `null`.
+  final String? selectedCategoryId;
+
+  /// Called with the tapped category.
+  final ValueChanged<Category> onCategorySelected;
 
   @override
   Widget build(BuildContext context) {
@@ -79,14 +34,14 @@ class CategoryGridWidget extends StatelessWidget {
         crossAxisSpacing: 10,
         childAspectRatio: 0.85,
       ),
-      itemCount: _categories.length,
+      itemCount: categories.length,
       itemBuilder: (context, index) {
-        final cat = _categories[index];
-        final isSelected = selectedCategory == cat.label;
+        final cat = categories[index];
         return _CategoryTile(
+          key: ValueKey(cat.id),
           item: cat,
-          isSelected: isSelected,
-          onTap: () => onCategorySelected(cat.label),
+          isSelected: selectedCategoryId == cat.id,
+          onTap: () => onCategorySelected(cat),
         );
       },
     );
@@ -94,11 +49,12 @@ class CategoryGridWidget extends StatelessWidget {
 }
 
 class _CategoryTile extends StatefulWidget {
-  final _CategoryItem item;
+  final Category item;
   final bool isSelected;
   final VoidCallback onTap;
 
   const _CategoryTile({
+    super.key,
     required this.item,
     required this.isSelected,
     required this.onTap,
@@ -176,7 +132,7 @@ class _CategoryTileState extends State<_CategoryTile>
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                widget.item.icon,
+                CategoryIcons.of(widget.item.iconKey),
                 size: 26,
                 color: widget.isSelected
                     ? widget.item.color
@@ -185,7 +141,7 @@ class _CategoryTileState extends State<_CategoryTile>
               const SizedBox(height: 6),
               Text(
                 widget.item.label,
-                style: GoogleFonts.ibmPlexSans(
+                style: AppFonts.ibmPlexSans(
                   fontSize: 11,
                   fontWeight: widget.isSelected
                       ? FontWeight.w700

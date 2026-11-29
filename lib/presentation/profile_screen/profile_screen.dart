@@ -1,45 +1,44 @@
+import 'package:expensetracker/core/error/failure.dart';
+import 'package:expensetracker/core/money/money_formatter.dart';
+import 'package:expensetracker/core/providers.dart';
+import 'package:expensetracker/core/time/local_date.dart';
+import 'package:expensetracker/features/auth/application/auth_providers.dart';
+import 'package:expensetracker/features/auth/domain/auth.dart';
+import 'package:expensetracker/features/budgets/application/budget_providers.dart';
+import 'package:expensetracker/features/budgets/domain/budget.dart';
+import 'package:expensetracker/features/reports/application/report_providers.dart';
+import 'package:expensetracker/features/reports/domain/reports.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/features/settings/domain/app_settings.dart';
+import 'package:expensetracker/presentation/profile_screen/widgets/profile_sheets.dart';
+import 'package:expensetracker/presentation/profile_screen/widgets/sheet_frame.dart';
+import 'package:expensetracker/routes/app_routes.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
-import '../../theme/app_theme.dart';
-
-class ProfileScreen extends StatefulWidget {
+/// Profile tab: who is signed in, this month's figures and all settings.
+class ProfileScreen extends ConsumerStatefulWidget {
+  /// Creates the screen.
   const ProfileScreen({super.key});
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  bool _notificationsEnabled = true;
-  bool _biometricEnabled = false;
-
-  // Mock user data
-  final Map<String, dynamic> _user = {
-    'name': 'Alex Morgan',
-    'email': 'alex.morgan@email.com',
-    'memberSince': 'January 2024',
-    'avatarUrl':
-        'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&h=200&fit=crop&crop=face',
-    'monthlyBudget': 3500.0,
-    'totalSpent': 2148.75,
-    'totalSaved': 1351.25,
-    'totalTransactions': 47,
-  };
-
-  final List<Map<String, dynamic>> _spendingCategories = [
-    {'label': 'Food & Dining', 'amount': 620.0, 'color': AppTheme.catFood},
-    {'label': 'Transport', 'amount': 310.0, 'color': AppTheme.catTransport},
-    {'label': 'Shopping', 'amount': 480.0, 'color': AppTheme.catShopping},
-    {'label': 'Bills', 'amount': 738.75, 'color': AppTheme.catBills},
-  ];
-
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final double totalSpent = _user['totalSpent'] as double;
-    final double monthlyBudget = _user['monthlyBudget'] as double;
-    final double spendProgress = (totalSpent / monthlyBudget).clamp(0.0, 1.0);
+    final user = ref.watch(userProvider).value;
+    final settings = ref.watch(settingsProvider).value ?? AppSettings.defaults;
+    final money = ref.watch(moneyFormatterProvider);
+    final month = ref.watch(currentMonthProvider);
+    final stats = ref.watch(profileStatsProvider);
+    final budgets = ref.watch(budgetStatusProvider(month));
 
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
@@ -52,12 +51,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             backgroundColor: AppTheme.primary,
             elevation: 0,
             flexibleSpace: FlexibleSpaceBar(
-              background: _buildProfileHero(theme),
+              background: _buildProfileHero(theme, user),
             ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.edit_outlined, color: Colors.white),
-                onPressed: () => _showEditProfile(context),
+                onPressed: _showEditProfile,
                 tooltip: 'Edit Profile',
               ),
             ],
@@ -71,15 +70,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Spending Summary Card
-                  _buildSpendingSummaryCard(theme, spendProgress),
+                  _async(
+                    stats,
+                    (s) => _async(
+                      budgets,
+                      (b) => _buildSpendingSummaryCard(
+                        theme,
+                        money,
+                        month,
+                        s,
+                        BudgetSummary(b),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
 
                   // Category Breakdown
-                  _buildCategoryBreakdown(theme),
+                  _async(
+                    budgets,
+                    (b) => _buildCategoryBreakdown(theme, money, b),
+                  ),
                   const SizedBox(height: 20),
 
                   // Stats Row
-                  _buildStatsRow(theme),
+                  _async(
+                    stats,
+                    (s) => _async(
+                      budgets,
+                      (b) => _buildStatsRow(theme, money, s, BudgetSummary(b)),
+                    ),
+                  ),
                   const SizedBox(height: 24),
 
                   // Account Settings
@@ -89,17 +109,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _SettingItem(
                       icon: Icons.person_outline_rounded,
                       label: 'Personal Information',
-                      onTap: () => _showEditProfile(context),
+                      onTap: _showEditProfile,
                     ),
                     _SettingItem(
                       icon: Icons.lock_outline_rounded,
                       label: 'Change Password',
-                      onTap: () {},
+                      onTap: () => _showSheet(const ChangePasswordSheet()),
                     ),
                     _SettingItem(
                       icon: Icons.credit_card_outlined,
-                      label: 'Payment Methods',
-                      onTap: () {},
+                      label: 'Accounts',
+                      subtitle: 'Cash, savings and investments',
+                      onTap: () => context.push(AppRoutes.accountsScreen),
+                    ),
+                    _SettingItem(
+                      icon: Icons.category_outlined,
+                      label: 'Categories',
+                      subtitle: 'Names, icons and colours',
+                      onTap: () => context.push(AppRoutes.categoriesScreen),
+                    ),
+                    _SettingItem(
+                      icon: Icons.backup_outlined,
+                      label: 'Backup & Export',
+                      subtitle: 'Encrypted backup, restore and CSV',
+                      onTap: () => context.push(AppRoutes.backupScreen),
                     ),
                   ]),
                   const SizedBox(height: 16),
@@ -112,9 +145,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       icon: Icons.notifications_outlined,
                       label: 'Notifications',
                       trailing: Switch(
-                        value: _notificationsEnabled,
-                        onChanged: (v) =>
-                            setState(() => _notificationsEnabled = v),
+                        key: const Key('profile_notifications_switch'),
+                        value: settings.notificationsEnabled,
+                        onChanged: _setNotifications,
                         activeThumbColor: AppTheme.primary,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
@@ -123,8 +156,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       icon: Icons.fingerprint_rounded,
                       label: 'Biometric Login',
                       trailing: Switch(
-                        value: _biometricEnabled,
-                        onChanged: (v) => setState(() => _biometricEnabled = v),
+                        key: const Key('profile_biometric_switch'),
+                        value: settings.biometricEnabled,
+                        onChanged: _setBiometric,
                         activeThumbColor: AppTheme.primary,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
@@ -132,8 +166,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _SettingItem(
                       icon: Icons.currency_exchange_rounded,
                       label: 'Currency & Region',
-                      subtitle: 'USD · English',
-                      onTap: () {},
+                      subtitle:
+                          '${settings.currency.code} · '
+                          '${settings.currency.name}',
+                      onTap: () => _showSheet(const CurrencySheet()),
                     ),
                   ]),
                   const SizedBox(height: 16),
@@ -145,30 +181,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _SettingItem(
                       icon: Icons.help_outline_rounded,
                       label: 'Help & FAQ',
-                      onTap: () {},
+                      onTap: () => _showSheet(
+                        const InfoSheet(
+                          title: 'Help & FAQ',
+                          sections: InfoSheet.help,
+                        ),
+                      ),
                     ),
                     _SettingItem(
                       icon: Icons.privacy_tip_outlined,
                       label: 'Privacy Policy',
-                      onTap: () {},
-                    ),
-                    _SettingItem(
-                      icon: Icons.star_outline_rounded,
-                      label: 'Rate the App',
-                      onTap: () {},
+                      onTap: () => _showSheet(
+                        const InfoSheet(
+                          title: 'Privacy Policy',
+                          sections: InfoSheet.privacy,
+                        ),
+                      ),
                     ),
                   ]),
                   const SizedBox(height: 16),
 
                   // Sign Out
-                  _buildSignOutButton(context, theme),
+                  _buildSignOutButton(theme),
                   const SizedBox(height: 8),
 
                   // Version
                   Center(
                     child: Text(
-                      'ExpenseTra v1.0.0',
-                      style: GoogleFonts.ibmPlexSans(
+                      'ExpenseTracker v1.0.0',
+                      style: AppFonts.ibmPlexSans(
                         fontSize: 11,
                         color: theme.colorScheme.onSurfaceVariant.withValues(
                           alpha: 0.5,
@@ -185,8 +226,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // ── Async helper ──────────────────────────────────────────────────────────
+  Widget _async<T>(AsyncValue<T> value, Widget Function(T data) builder) {
+    return value.when(
+      data: builder,
+      loading: () => _card(
+        child: const Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppTheme.primary,
+            ),
+          ),
+        ),
+      ),
+      error: (_, _) => _card(
+        child: Text(
+          'This section could not be loaded.',
+          style: AppFonts.ibmPlexSans(
+            fontSize: 12,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceLight,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   // ── Hero ──────────────────────────────────────────────────────────────────
-  Widget _buildProfileHero(ThemeData theme) {
+  Widget _buildProfileHero(ThemeData theme, UserProfile? user) {
+    final memberSince = user == null
+        ? ''
+        : 'Member since ${DateFormat('MMMM yyyy').format(user.createdAt)}';
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -220,15 +311,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ],
                     ),
                     child: ClipOval(
-                      child: Image.network(
-                        _user['avatarUrl'] as String,
-                        fit: BoxFit.cover,
-                        semanticLabel: 'Profile avatar of ${_user['name']}',
-                        errorBuilder: (_, __, ___) => Container(
-                          color: AppTheme.primaryContainer,
-                          child: const Icon(
-                            Icons.person_rounded,
-                            size: 36,
+                      child: Container(
+                        color: AppTheme.primaryContainer,
+                        alignment: Alignment.center,
+                        child: Text(
+                          user?.initials ?? '',
+                          key: const Key('profile_initials'),
+                          semanticsLabel: user == null
+                              ? null
+                              : 'Initials of ${user.displayName}',
+                          style: AppFonts.ibmPlexSans(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
                             color: AppTheme.primary,
                           ),
                         ),
@@ -241,8 +335,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _user['name'] as String,
-                          style: GoogleFonts.ibmPlexSans(
+                          user?.displayName ?? '',
+                          style: AppFonts.ibmPlexSans(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
@@ -260,8 +354,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                _user['email'] as String,
-                                style: GoogleFonts.ibmPlexSans(
+                                user?.email ?? '',
+                                style: AppFonts.ibmPlexSans(
                                   fontSize: 12,
                                   color: Colors.white70,
                                 ),
@@ -280,8 +374,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              'Member since ${_user['memberSince']}',
-                              style: GoogleFonts.ibmPlexSans(
+                              memberSince,
+                              style: AppFonts.ibmPlexSans(
                                 fontSize: 11,
                                 color: Colors.white54,
                               ),
@@ -301,27 +395,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // ── Spending Summary Card ─────────────────────────────────────────────────
-  Widget _buildSpendingSummaryCard(ThemeData theme, double spendProgress) {
-    final double totalSpent = _user['totalSpent'] as double;
-    final double monthlyBudget = _user['monthlyBudget'] as double;
-    final double totalSaved = _user['totalSaved'] as double;
+  Widget _buildSpendingSummaryCard(
+    ThemeData theme,
+    MoneyFormatter money,
+    YearMonth month,
+    ProfileStats stats,
+    BudgetSummary summary,
+  ) {
+    final spent = stats.spentMinor;
+    final budget = summary.totalLimitMinor;
+    final hasBudget = budget > 0;
+    final double spendProgress = hasBudget
+        ? (spent / budget).clamp(0.0, 1.0)
+        : 0.0;
+    final percentUsed = hasBudget ? spent * 100 ~/ budget : 0;
     final Color progressColor = spendProgress > 0.85
         ? AppTheme.warning
         : AppTheme.primary;
+    final saved = stats.savedMinor;
+    final savedColor = saved >= 0 ? AppTheme.success : AppTheme.warning;
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -330,7 +424,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               Text(
                 'Monthly Spending',
-                style: GoogleFonts.ibmPlexSans(
+                style: AppFonts.ibmPlexSans(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: theme.colorScheme.onSurface,
@@ -346,8 +440,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'July 2025',
-                  style: GoogleFonts.ibmPlexSans(
+                  month.longLabel,
+                  style: AppFonts.ibmPlexSans(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: AppTheme.primary,
@@ -360,66 +454,85 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                '\$${totalSpent.toStringAsFixed(2)}',
-                style: GoogleFonts.ibmPlexSans(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.onSurface,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  'of \$${monthlyBudget.toStringAsFixed(0)}',
-                  style: GoogleFonts.ibmPlexSans(
-                    fontSize: 13,
-                    color: theme.colorScheme.onSurfaceVariant,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomLeft,
+                  child: Text(
+                    money.format(spent),
+                    key: const Key('profile_spent'),
+                    style: AppFonts.ibmPlexSans(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
+                      letterSpacing: -0.5,
+                    ),
                   ),
                 ),
               ),
+              if (hasBudget) ...[
+                const SizedBox(width: 6),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    'of ${money.formatWhole(budget)}',
+                    style: AppFonts.ibmPlexSans(
+                      fontSize: 13,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: spendProgress,
-              minHeight: 8,
-              backgroundColor: AppTheme.outlineVariantLight,
-              valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+          if (hasBudget) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: spendProgress,
+                minHeight: 8,
+                backgroundColor: AppTheme.outlineVariantLight,
+                valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
+          ],
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${(spendProgress * 100).toStringAsFixed(0)}% of budget used',
-                style: GoogleFonts.ibmPlexSans(
+                hasBudget
+                    ? '$percentUsed% of budget used'
+                    : 'No monthly budget set',
+                style: AppFonts.ibmPlexSans(
                   fontSize: 11,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.savings_outlined,
-                    size: 13,
-                    color: AppTheme.success,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    '\$${totalSaved.toStringAsFixed(2)} saved',
-                    style: GoogleFonts.ibmPlexSans(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.success,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.savings_outlined, size: 13, color: savedColor),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        saved >= 0
+                            ? '${money.format(saved)} saved'
+                            : '${money.format(-saved)} over income',
+                        key: const Key('profile_saved'),
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.ibmPlexSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: savedColor,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
@@ -429,36 +542,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // ── Category Breakdown ────────────────────────────────────────────────────
-  Widget _buildCategoryBreakdown(ThemeData theme) {
-    final double totalSpent = _user['totalSpent'] as double;
+  Widget _buildCategoryBreakdown(
+    ThemeData theme,
+    MoneyFormatter money,
+    List<CategoryBudgetStatus> statuses,
+  ) {
+    final totalSpent = statuses.fold<int>(0, (sum, s) => sum + s.spentMinor);
+    final top = statuses.where((s) => s.spentMinor > 0).toList()
+      ..sort((a, b) => b.spentMinor.compareTo(a.spentMinor));
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Top Spending Categories',
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 14),
-          ..._spendingCategories.map((cat) {
-            final double pct = (cat['amount'] as double) / totalSpent;
+          if (top.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'No spending yet this month',
+                style: AppFonts.ibmPlexSans(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ...top.take(4).map((status) {
+            final color = status.category.color;
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(
@@ -467,15 +585,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: cat['color'] as Color,
+                      color: color,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      cat['label'] as String,
-                      style: GoogleFonts.ibmPlexSans(
+                      status.category.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.ibmPlexSans(
                         fontSize: 12,
                         color: theme.colorScheme.onSurface,
                       ),
@@ -487,25 +606,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
-                        value: pct,
+                        value: status.spentMinor / totalSpent,
                         minHeight: 6,
                         backgroundColor: AppTheme.outlineVariantLight,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          cat['color'] as Color,
-                        ),
+                        valueColor: AlwaysStoppedAnimation<Color>(color),
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   SizedBox(
                     width: 52,
-                    child: Text(
-                      '\$${(cat['amount'] as double).toStringAsFixed(0)}',
-                      textAlign: TextAlign.right,
-                      style: GoogleFonts.ibmPlexSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        money.formatWhole(status.spentMinor),
+                        textAlign: TextAlign.right,
+                        style: AppFonts.ibmPlexSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ),
@@ -519,7 +640,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // ── Stats Row ─────────────────────────────────────────────────────────────
-  Widget _buildStatsRow(ThemeData theme) {
+  Widget _buildStatsRow(
+    ThemeData theme,
+    MoneyFormatter money,
+    ProfileStats stats,
+    BudgetSummary summary,
+  ) {
+    final score = summary.score;
     return Row(
       children: [
         _buildStatCard(
@@ -527,7 +654,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.receipt_long_outlined,
           iconColor: AppTheme.catTransport,
           label: 'Transactions',
-          value: '${_user['totalTransactions']}',
+          value: '${stats.transactionCount}',
         ),
         const SizedBox(width: 12),
         _buildStatCard(
@@ -535,8 +662,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.trending_down_rounded,
           iconColor: AppTheme.catFood,
           label: 'Avg / Day',
-          value:
-              '\$${((_user['totalSpent'] as double) / 26).toStringAsFixed(0)}',
+          value: money.formatWhole(stats.averagePerDayMinor),
         ),
         const SizedBox(width: 12),
         _buildStatCard(
@@ -544,7 +670,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.emoji_events_outlined,
           iconColor: AppTheme.success,
           label: 'Budget Score',
-          value: '87%',
+          value: score == null ? '—' : '$score%',
         ),
       ],
     );
@@ -575,19 +701,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
           children: [
             Icon(icon, size: 22, color: iconColor),
             const SizedBox(height: 6),
-            Text(
-              value,
-              style: GoogleFonts.ibmPlexSans(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                key: Key('profile_stat_$label'),
+                style: AppFonts.ibmPlexSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
               ),
             ),
             const SizedBox(height: 2),
             Text(
               label,
               textAlign: TextAlign.center,
-              style: GoogleFonts.ibmPlexSans(
+              style: AppFonts.ibmPlexSans(
                 fontSize: 10,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -603,7 +733,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildSectionLabel(ThemeData theme, String label) {
     return Text(
       label,
-      style: GoogleFonts.ibmPlexSans(
+      style: AppFonts.ibmPlexSans(
         fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.8,
@@ -666,7 +796,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             Text(
                               item.label,
-                              style: GoogleFonts.ibmPlexSans(
+                              style: AppFonts.ibmPlexSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
                                 color: theme.colorScheme.onSurface,
@@ -676,7 +806,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const SizedBox(height: 1),
                               Text(
                                 item.subtitle!,
-                                style: GoogleFonts.ibmPlexSans(
+                                style: AppFonts.ibmPlexSans(
                                   fontSize: 11,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -698,7 +828,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               if (!isLast)
-                Divider(
+                const Divider(
                   height: 1,
                   thickness: 1,
                   indent: 66,
@@ -711,11 +841,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildSignOutButton(BuildContext context, ThemeData theme) {
+  Widget _buildSignOutButton(ThemeData theme) {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: () => _confirmSignOut(context),
+        key: const Key('sign_out_button'),
+        onPressed: _confirmSignOut,
         icon: const Icon(Icons.logout_rounded, size: 18),
         label: const Text('Sign Out'),
         style: OutlinedButton.styleFrom(
@@ -725,7 +856,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.ibmPlexSans(
+          textStyle: AppFonts.ibmPlexSans(
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -734,45 +865,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // ── Dialogs ───────────────────────────────────────────────────────────────
-  void _showEditProfile(BuildContext context) {
-    showModalBottomSheet(
+  // ── Actions ───────────────────────────────────────────────────────────────
+  void _showFailure(Failure? failure) {
+    if (failure == null || !mounted) return;
+    showSnack(ScaffoldMessenger.of(context), failure.message);
+  }
+
+  Future<void> _setNotifications(bool enabled) async {
+    final result = await ref
+        .read(settingsRepositoryProvider)
+        .setNotificationsEnabled(enabled: enabled);
+    _showFailure(result.failureOrNull);
+  }
+
+  Future<void> _setBiometric(bool enabled) async {
+    final result = await setBiometricLock(ref, enabled: enabled);
+    _showFailure(result.failureOrNull);
+  }
+
+  void _showSheet(Widget sheet) {
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _EditProfileSheet(user: _user),
+      builder: (_) => sheet,
     );
   }
 
-  void _confirmSignOut(BuildContext context) {
-    showDialog(
+  void _showEditProfile() => _showSheet(const EditProfileSheet());
+
+  Future<void> _confirmSignOut() async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Sign Out',
-          style: GoogleFonts.ibmPlexSans(fontWeight: FontWeight.w700),
+          style: AppFonts.ibmPlexSans(fontWeight: FontWeight.w700),
         ),
         content: Text(
           'Are you sure you want to sign out of your account?',
-          style: GoogleFonts.ibmPlexSans(fontSize: 14),
+          style: AppFonts.ibmPlexSans(fontSize: 14),
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(ctx, false),
             child: Text(
               'Cancel',
-              style: GoogleFonts.ibmPlexSans(color: AppTheme.primary),
+              style: AppFonts.ibmPlexSans(color: AppTheme.primary),
             ),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              // Navigate to login
-            },
+            key: const Key('confirm_sign_out'),
+            onPressed: () => Navigator.pop(ctx, true),
             child: Text(
               'Sign Out',
-              style: GoogleFonts.ibmPlexSans(
+              style: AppFonts.ibmPlexSans(
                 color: AppTheme.error,
                 fontWeight: FontWeight.w600,
               ),
@@ -781,6 +929,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+    if (confirmed != true || !mounted) return;
+    // The router reacts to the new auth state; no navigation here.
+    final result = await ref.read(authControllerProvider.notifier).signOut();
+    _showFailure(result.failureOrNull);
   }
 }
 
@@ -799,114 +951,4 @@ class _SettingItem {
     this.onTap,
     this.trailing,
   });
-}
-
-// ── Edit Profile Bottom Sheet ─────────────────────────────────────────────────
-class _EditProfileSheet extends StatefulWidget {
-  final Map<String, dynamic> user;
-
-  const _EditProfileSheet({required this.user});
-
-  @override
-  State<_EditProfileSheet> createState() => _EditProfileSheetState();
-}
-
-class _EditProfileSheetState extends State<_EditProfileSheet> {
-  late TextEditingController _nameCtrl;
-  late TextEditingController _emailCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: widget.user['name'] as String);
-    _emailCtrl = TextEditingController(text: widget.user['email'] as String);
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        24,
-        20,
-        24,
-        MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppTheme.outlineLight,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Edit Profile',
-            style: GoogleFonts.ibmPlexSans(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _nameCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Full Name',
-              prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _emailCtrl,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'Email Address',
-              prefixIcon: Icon(Icons.email_outlined, size: 20),
-            ),
-          ),
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                'Save Changes',
-                style: GoogleFonts.ibmPlexSans(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

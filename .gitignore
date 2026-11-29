@@ -43,3 +43,19 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Secrets and signing material - never commit
+env.json
+.env
+.env.*
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# Local database files and backups
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.etbak

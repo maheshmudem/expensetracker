@@ -1,18 +1,23 @@
+import 'package:expensetracker/features/auth/application/auth_providers.dart';
+import 'package:expensetracker/features/auth/domain/auth.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../theme/app_theme.dart';
-import '../../routes/app_routes.dart';
-
-class LoginScreen extends StatefulWidget {
+/// Register (first launch) and sign in to the local account.
+///
+/// Navigation is not done here: a successful sign-in changes the auth state
+/// and the router redirects to Home.
+class LoginScreen extends ConsumerStatefulWidget {
+  /// Creates the screen.
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
+class _LoginScreenState extends ConsumerState<LoginScreen>
     with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
@@ -23,6 +28,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _nameController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   bool _obscureConfirm = true;
+  String? _errorText;
 
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
@@ -30,6 +36,9 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
+    // With no account on this device yet, start on the Register tab.
+    _isRegisterMode =
+        ref.read(authControllerProvider).value == AuthStatus.noAccount;
     _slideController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 350),
@@ -54,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen>
   void _toggleMode() {
     setState(() {
       _isRegisterMode = !_isRegisterMode;
+      _errorText = null;
       _formKey.currentState?.reset();
     });
     _slideController.reset();
@@ -62,12 +72,67 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (mounted) {
-      setState(() => _isLoading = false);
-      context.go(AppRoutes.homeScreen);
-    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isLoading = true;
+      _errorText = null;
+    });
+    final auth = ref.read(authControllerProvider.notifier);
+    final result = _isRegisterMode
+        ? await auth.register(
+            name: _nameController.text,
+            email: _emailController.text,
+            password: _passwordController.text,
+          )
+        : await auth.signIn(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+    if (!mounted) return;
+    // On success the router leaves this screen by itself.
+    setState(() {
+      _isLoading = false;
+      _errorText = result.failureOrNull?.message;
+    });
+  }
+
+  void _showForgotPassword() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Forgot your password?',
+          style: AppFonts.ibmPlexSans(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Your account and data exist only on this device, so the password '
+          'cannot be reset by email. If you made a backup, reinstall the app '
+          'and restore it with your backup passphrase. Otherwise the only way '
+          'forward is to reinstall the app and start again.',
+          style: AppFonts.ibmPlexSans(
+            fontSize: 14,
+            height: 1.5,
+            color: const Color(0xFF555555),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              'OK',
+              style: AppFonts.ibmPlexSans(
+                fontWeight: FontWeight.w600,
+                color: AppTheme.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -138,7 +203,7 @@ class _LoginScreenState extends State<LoginScreen>
                           const SizedBox(height: 16),
                           Text(
                             _isRegisterMode ? 'Create Account' : 'Welcome Back',
-                            style: GoogleFonts.ibmPlexSans(
+                            style: AppFonts.ibmPlexSans(
                               fontSize: 26,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
@@ -149,8 +214,8 @@ class _LoginScreenState extends State<LoginScreen>
                           Text(
                             _isRegisterMode
                                 ? 'Start tracking your expenses today'
-                                : 'Sign in to your ExpenseTra account',
-                            style: GoogleFonts.ibmPlexSans(
+                                : 'Sign in to your ExpenseTracker account',
+                            style: AppFonts.ibmPlexSans(
                               fontSize: 13,
                               color: Colors.white.withAlpha(191),
                             ),
@@ -210,9 +275,7 @@ class _LoginScreenState extends State<LoginScreen>
                             controller: _nameController,
                             hint: 'John Doe',
                             icon: Icons.person_outline_rounded,
-                            validator: (v) => (v?.isEmpty ?? true)
-                                ? 'Name is required'
-                                : null,
+                            validator: AuthRules.validateName,
                           ),
                           const SizedBox(height: 16),
                         ],
@@ -223,11 +286,7 @@ class _LoginScreenState extends State<LoginScreen>
                           hint: 'you@example.com',
                           icon: Icons.email_outlined,
                           keyboardType: TextInputType.emailAddress,
-                          validator: (v) {
-                            if (v?.isEmpty ?? true) return 'Email is required';
-                            if (!v!.contains('@')) return 'Enter a valid email';
-                            return null;
-                          },
+                          validator: AuthRules.validateEmail,
                         ),
                         const SizedBox(height: 16),
                         _buildLabel('Password'),
@@ -250,11 +309,12 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                           ),
                           validator: (v) {
-                            if (v?.isEmpty ?? true) {
-                              return 'Password is required';
+                            if (_isRegisterMode) {
+                              return AuthRules.validateNewPassword(v);
                             }
-                            if (v!.length < 6) return 'Min 6 characters';
-                            return null;
+                            return (v?.isEmpty ?? true)
+                                ? 'Password is required'
+                                : null;
                           },
                         ),
                         if (_isRegisterMode) ...[
@@ -294,7 +354,7 @@ class _LoginScreenState extends State<LoginScreen>
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton(
-                              onPressed: () {},
+                              onPressed: _showForgotPassword,
                               style: TextButton.styleFrom(
                                 padding: EdgeInsets.zero,
                                 minimumSize: Size.zero,
@@ -302,11 +362,30 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                               child: Text(
                                 'Forgot Password?',
-                                style: GoogleFonts.ibmPlexSans(
+                                style: AppFonts.ibmPlexSans(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                   color: AppTheme.primary,
                                 ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_errorText != null) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppTheme.errorContainer.withAlpha(90),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              _errorText!,
+                              style: AppFonts.ibmPlexSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.error,
                               ),
                             ),
                           ),
@@ -338,57 +417,12 @@ class _LoginScreenState extends State<LoginScreen>
                                     _isRegisterMode
                                         ? 'Create Account'
                                         : 'Sign In',
-                                    style: GoogleFonts.ibmPlexSans(
+                                    style: AppFonts.ibmPlexSans(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
                           ),
-                        ),
-                        const SizedBox(height: 20),
-                        // Divider
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Divider(color: Color(0xFFEEEEEE)),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                'or continue with',
-                                style: GoogleFonts.ibmPlexSans(
-                                  fontSize: 12,
-                                  color: const Color(0xFF999999),
-                                ),
-                              ),
-                            ),
-                            const Expanded(
-                              child: Divider(color: Color(0xFFEEEEEE)),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        // Social buttons
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _buildSocialButton(
-                                icon: Icons.g_mobiledata_rounded,
-                                label: 'Google',
-                                onTap: () {},
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _buildSocialButton(
-                                icon: Icons.apple_rounded,
-                                label: 'Apple',
-                                onTap: () {},
-                              ),
-                            ),
-                          ],
                         ),
                         const SizedBox(height: 20),
                         Center(
@@ -399,7 +433,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 text: _isRegisterMode
                                     ? 'Already have an account? '
                                     : "Don't have an account? ",
-                                style: GoogleFonts.ibmPlexSans(
+                                style: AppFonts.ibmPlexSans(
                                   fontSize: 13,
                                   color: const Color(0xFF888888),
                                 ),
@@ -408,7 +442,7 @@ class _LoginScreenState extends State<LoginScreen>
                                     text: _isRegisterMode
                                         ? 'Sign In'
                                         : 'Register',
-                                    style: GoogleFonts.ibmPlexSans(
+                                    style: AppFonts.ibmPlexSans(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: AppTheme.primary,
@@ -418,6 +452,28 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.lock_outline_rounded,
+                              size: 14,
+                              color: Color(0xFF999999),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Your data stays encrypted on this device',
+                                textAlign: TextAlign.center,
+                                style: AppFonts.ibmPlexSans(
+                                  fontSize: 12,
+                                  color: const Color(0xFF999999),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -457,7 +513,7 @@ class _LoginScreenState extends State<LoginScreen>
           child: Text(
             label,
             textAlign: TextAlign.center,
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 14,
               fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
               color: isActive ? AppTheme.primary : const Color(0xFF888888),
@@ -471,7 +527,7 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _buildLabel(String text) {
     return Text(
       text,
-      style: GoogleFonts.ibmPlexSans(
+      style: AppFonts.ibmPlexSans(
         fontSize: 13,
         fontWeight: FontWeight.w600,
         color: const Color(0xFF444444),
@@ -493,10 +549,7 @@ class _LoginScreenState extends State<LoginScreen>
       obscureText: obscure,
       keyboardType: keyboardType,
       validator: validator,
-      style: GoogleFonts.ibmPlexSans(
-        fontSize: 14,
-        color: const Color(0xFF1A1A1A),
-      ),
+      style: AppFonts.ibmPlexSans(fontSize: 14, color: const Color(0xFF1A1A1A)),
       decoration: InputDecoration(
         hintText: hint,
         prefixIcon: Icon(icon, size: 20, color: const Color(0xFF888888)),
@@ -522,39 +575,6 @@ class _LoginScreenState extends State<LoginScreen>
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSocialButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 46,
-        decoration: BoxDecoration(
-          border: Border.all(color: const Color(0xFFEEEEEE)),
-          borderRadius: BorderRadius.circular(12),
-          color: Colors.white,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22, color: const Color(0xFF444444)),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: GoogleFonts.ibmPlexSans(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF444444),
-              ),
-            ),
-          ],
         ),
       ),
     );

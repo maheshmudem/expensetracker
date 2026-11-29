@@ -1,38 +1,39 @@
+import 'dart:math' as math;
+
+import 'package:expensetracker/features/reports/domain/reports.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../home_screen.dart';
-import '../../../theme/app_theme.dart';
+/// Line chart of the total balance, one point per day.
+class HomeChartWidget extends ConsumerWidget {
+  /// Creates the chart for [points] (oldest first).
+  const HomeChartWidget({super.key, required this.points});
 
-class HomeChartWidget extends StatelessWidget {
-  final List<TransactionModel> transactions;
-
-  const HomeChartWidget({super.key, required this.transactions});
-
-  List<FlSpot> _buildSpots() {
-    // Realistic balance trend over last 14 days
-    return const [
-      FlSpot(0, 4820),
-      FlSpot(1, 4650),
-      FlSpot(2, 4890),
-      FlSpot(3, 4720),
-      FlSpot(4, 5100),
-      FlSpot(5, 4980),
-      FlSpot(6, 5340),
-      FlSpot(7, 5180),
-      FlSpot(8, 5620),
-      FlSpot(9, 5450),
-      FlSpot(10, 5890),
-      FlSpot(11, 6120),
-      FlSpot(12, 5980),
-      FlSpot(13, 6631),
-    ];
-  }
+  /// Daily balances to plot.
+  final List<BalancePoint> points;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final spots = _buildSpots();
+    final money = ref.watch(moneyFormatterProvider);
+    if (points.isEmpty) return const SizedBox(height: 160);
+
+    final spots = [
+      for (final (index, point) in points.indexed)
+        FlSpot(index.toDouble(), money.toMajor(point.balanceMinor)),
+    ];
+    final lowest = spots.map((s) => s.y).reduce(math.min);
+    final highest = spots.map((s) => s.y).reduce(math.max);
+    final range = highest - lowest;
+    // A flat line (all values equal, possibly zero) still needs a non-empty
+    // vertical range, otherwise the chart cannot be laid out.
+    final padding = range > 0
+        ? range * 0.15
+        : math.max(highest.abs() * 0.1, 1.0);
+    final lastX = spots.last.x;
 
     return SizedBox(
       height: 160,
@@ -40,8 +41,10 @@ class HomeChartWidget extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 0),
         child: LineChart(
           LineChartData(
-            minY: 4000,
-            maxY: 7200,
+            minX: 0,
+            maxX: math.max(lastX, 1),
+            minY: lowest - padding,
+            maxY: highest + padding,
             gridData: const FlGridData(show: false),
             borderData: FlBorderData(show: false),
             titlesData: const FlTitlesData(show: false),
@@ -52,7 +55,10 @@ class HomeChartWidget extends StatelessWidget {
                 getTooltipItems: (touchedSpots) => touchedSpots
                     .map(
                       (s) => LineTooltipItem(
-                        '\$${s.y.toStringAsFixed(0)}',
+                        money.format(
+                          points[s.spotIndex.clamp(0, points.length - 1)]
+                              .balanceMinor,
+                        ),
                         TextStyle(
                           color: theme.colorScheme.onInverseSurface,
                           fontSize: 12,
@@ -68,13 +74,14 @@ class HomeChartWidget extends StatelessWidget {
                 spots: spots,
                 isCurved: true,
                 curveSmoothness: 0.35,
+                preventCurveOverShooting: true,
                 color: AppTheme.primary,
                 barWidth: 2.5,
                 isStrokeCapRound: true,
                 dotData: FlDotData(
                   show: true,
-                  checkToShowDot: (spot, _) => spot.x == 13,
-                  getDotPainter: (_, __, ___, ____) => FlDotCirclePainter(
+                  checkToShowDot: (spot, _) => spot.x == lastX,
+                  getDotPainter: (_, _, _, _) => FlDotCirclePainter(
                     radius: 5,
                     color: AppTheme.primary,
                     strokeColor: Colors.white,

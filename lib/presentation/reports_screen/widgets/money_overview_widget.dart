@@ -1,104 +1,181 @@
+import 'dart:math' as math;
+
+import 'package:expensetracker/core/money/money_formatter.dart';
+import 'package:expensetracker/core/time/local_date.dart';
+import 'package:expensetracker/features/reports/application/report_providers.dart';
+import 'package:expensetracker/features/reports/domain/reports.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/presentation/reports_screen/widgets/report_card.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/app_theme.dart';
+/// Income and net cashflow of [month], each with a six-month mini chart.
+class MoneyOverviewWidget extends ConsumerWidget {
+  /// Creates the section for [month].
+  const MoneyOverviewWidget({required this.month, super.key});
 
-class MoneyOverviewWidget extends StatelessWidget {
-  const MoneyOverviewWidget({super.key});
+  /// The month shown; the charts end with it.
+  final YearMonth month;
 
-  // Income bar chart data — realistic monthly bars
-  List<BarChartGroupData> _buildIncomeGroups(Color color) {
-    final values = [980.0, 1120.0, 760.0, 1340.0, 890.0, 1120.0];
-    return List.generate(
-      values.length,
-      (i) => BarChartGroupData(
-        x: i,
-        barRods: [
-          BarChartRodData(
-            toY: values[i],
-            color: i == 1 || i == 5 ? color : color.withAlpha(102),
-            width: 12,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
-        ],
-      ),
-    );
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(cashflowProvider(month))
+        .when(
+          loading: () => const ReportLoadingCard(height: 120),
+          error: (_, _) =>
+              const ReportErrorCard(message: 'Could not load cashflow.'),
+          data: (months) {
+            if (months.isEmpty) {
+              return const ReportErrorCard(message: 'No cashflow data.');
+            }
+            final money = ref.watch(moneyFormatterProvider);
+            final selected = months.lastWhere(
+              (m) => m.month == month,
+              orElse: () => months.last,
+            );
+            // 2-col uniform grid: label + large amount + mini chart
+            return Row(
+              children: [
+                Expanded(
+                  child: _OverviewCard(
+                    label: 'Income',
+                    amount: money.format(selected.incomeMinor),
+                    amountKey: const Key('report_income'),
+                    isPositive: true,
+                    chart: _IncomeChart(months: months, money: money),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _OverviewCard(
+                    label: 'Net Cashflow',
+                    amount: money.formatSigned(selected.netMinor),
+                    amountKey: const Key('report_net_cashflow'),
+                    isPositive: selected.netMinor >= 0,
+                    chart: _CashflowChart(months: months, money: money),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
   }
+}
 
-  // Net cashflow line data
-  List<FlSpot> _buildCashflowSpots() {
-    return const [
-      FlSpot(0, 120),
-      FlSpot(1, -45),
-      FlSpot(2, 210),
-      FlSpot(3, -80),
-      FlSpot(4, 95),
-      FlSpot(5, -45),
-    ];
-  }
+/// One bar per month; the selected (last) month is drawn in full colour.
+class _IncomeChart extends StatelessWidget {
+  const _IncomeChart({required this.months, required this.money});
+
+  final List<CashflowMonth> months;
+  final MoneyFormatter money;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    const color = AppTheme.primary;
+    final highestMinor = months.map((m) => m.incomeMinor).fold(0, math.max);
+    final maxY = highestMinor > 0 ? money.toMajor(highestMinor) * 1.15 : 1.0;
 
-    // Skeleton extracted: 2-col uniform grid — each card: label + large amount + mini chart
-    return Row(
-      children: [
-        Expanded(
-          child: _OverviewCard(
-            label: 'Income',
-            amount: '\$1,120.00',
-            isPositive: true,
-            chart: _buildIncomeChart(context, theme),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _OverviewCard(
-            label: 'Net Cashflow',
-            amount: '-\$45.34',
-            isPositive: false,
-            chart: _buildCashflowChart(context, theme),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildIncomeChart(BuildContext context, ThemeData theme) {
     return SizedBox(
       height: 80,
       child: BarChart(
         BarChartData(
-          maxY: 1500,
-          barGroups: _buildIncomeGroups(AppTheme.primary),
+          minY: 0,
+          maxY: maxY,
+          barGroups: [
+            for (var i = 0; i < months.length; i++)
+              BarChartGroupData(
+                x: i,
+                barRods: [
+                  BarChartRodData(
+                    toY: money.toMajor(math.max(months[i].incomeMinor, 0)),
+                    color: i == months.length - 1
+                        ? color
+                        : color.withAlpha(102),
+                    width: 12,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(4),
+                    ),
+                  ),
+                ],
+              ),
+          ],
           gridData: const FlGridData(show: false),
           borderData: FlBorderData(show: false),
-          titlesData: const FlTitlesData(show: false),
+          titlesData: FlTitlesData(
+            leftTitles: const AxisTitles(),
+            rightTitles: const AxisTitles(),
+            topTitles: const AxisTitles(),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 16,
+                getTitlesWidget: (value, _) {
+                  final index = value.toInt();
+                  if (index < 0 || index >= months.length) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      months[index].month.shortLabel,
+                      style: AppFonts.ibmPlexSans(
+                        fontSize: 9,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
           barTouchData: BarTouchData(enabled: false),
         ),
       ),
     );
   }
+}
 
-  Widget _buildCashflowChart(BuildContext context, ThemeData theme) {
-    final spots = _buildCashflowSpots();
+/// Net cashflow line over the months; values below zero are drawn in red.
+class _CashflowChart extends StatelessWidget {
+  const _CashflowChart({required this.months, required this.money});
+
+  final List<CashflowMonth> months;
+  final MoneyFormatter money;
+
+  @override
+  Widget build(BuildContext context) {
+    final spots = [
+      for (var i = 0; i < months.length; i++)
+        FlSpot(i.toDouble(), money.toMajor(months[i].netMinor)),
+    ];
+    // The axis always includes zero; a flat scale when there is no data.
+    final lowest = spots.map((s) => s.y).fold(0.0, math.min);
+    final highest = spots.map((s) => s.y).fold(0.0, math.max);
+    final range = highest - lowest;
+    final padding = range > 0 ? range * 0.15 : 1.0;
+    final hasNegative = lowest < 0;
+
     return SizedBox(
       height: 80,
       child: LineChart(
         LineChartData(
-          minY: -150,
-          maxY: 300,
+          minY: lowest - padding,
+          maxY: highest + padding,
           gridData: const FlGridData(show: false),
           borderData: FlBorderData(show: false),
           titlesData: const FlTitlesData(show: false),
-          lineTouchData: LineTouchData(enabled: false),
+          lineTouchData: const LineTouchData(enabled: false),
           lineBarsData: [
             LineChartBarData(
               spots: spots,
               isCurved: true,
               curveSmoothness: 0.3,
+              preventCurveOverShooting: true,
               color: AppTheme.success,
               barWidth: 2,
               dotData: const FlDotData(show: false),
@@ -115,13 +192,15 @@ class MoneyOverviewWidget extends StatelessWidget {
               ),
             ),
             // Negative region line
-            LineChartBarData(
-              spots: spots.map((s) => FlSpot(s.x, s.y < 0 ? s.y : 0)).toList(),
-              isCurved: true,
-              color: AppTheme.error,
-              barWidth: 2,
-              dotData: const FlDotData(show: false),
-            ),
+            if (hasNegative)
+              LineChartBarData(
+                spots: [for (final s in spots) FlSpot(s.x, math.min(s.y, 0))],
+                isCurved: true,
+                preventCurveOverShooting: true,
+                color: AppTheme.error,
+                barWidth: 2,
+                dotData: const FlDotData(show: false),
+              ),
           ],
         ),
       ),
@@ -130,54 +209,52 @@ class MoneyOverviewWidget extends StatelessWidget {
 }
 
 class _OverviewCard extends StatelessWidget {
-  final String label;
-  final String amount;
-  final bool isPositive;
-  final Widget chart;
-
   const _OverviewCard({
     required this.label,
     required this.amount,
+    required this.amountKey,
     required this.isPositive,
     required this.chart,
   });
 
+  final String label;
+  final String amount;
+  final Key amountKey;
+  final bool isPositive;
+  final Widget chart;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
+    return ReportCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(13),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 12,
               fontWeight: FontWeight.w500,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            amount,
-            style: GoogleFonts.ibmPlexSans(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: isPositive ? theme.colorScheme.onSurface : AppTheme.error,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              letterSpacing: -0.3,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              amount,
+              key: amountKey,
+              style: AppFonts.ibmPlexSans(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: isPositive
+                    ? theme.colorScheme.onSurface
+                    : AppTheme.error,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                letterSpacing: -0.3,
+              ),
             ),
           ),
           const SizedBox(height: 12),

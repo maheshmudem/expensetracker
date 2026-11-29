@@ -1,35 +1,86 @@
+import 'dart:math' as math;
+
+import 'package:expensetracker/core/money/money_formatter.dart';
+import 'package:expensetracker/core/providers.dart';
+import 'package:expensetracker/core/time/local_date.dart';
+import 'package:expensetracker/features/reports/application/report_providers.dart';
+import 'package:expensetracker/features/reports/domain/reports.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/presentation/reports_screen/widgets/report_card.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/app_theme.dart';
+/// Total spent in [month] with a week-by-week comparison to the month before.
+class SpentSummaryWidget extends ConsumerWidget {
+  /// Creates the section for [month].
+  const SpentSummaryWidget({required this.month, super.key});
 
-class SpentSummaryWidget extends StatelessWidget {
-  final String selectedMonth;
+  /// The month shown.
+  final YearMonth month;
 
-  const SpentSummaryWidget({super.key, required this.selectedMonth});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref
+        .watch(weeklySpendProvider(month))
+        .when(
+          loading: () => const ReportLoadingCard(height: 260),
+          error: (_, _) =>
+              const ReportErrorCard(message: 'Could not load spending.'),
+          data: (spend) => _SpentSummaryCard(
+            spend: spend,
+            money: ref.watch(moneyFormatterProvider),
+            // Bucket containing today, only when this is the current month.
+            todayBucket: month == ref.watch(currentMonthProvider)
+                ? math.min(
+                    (LocalDate.parse(ref.watch(todayProvider)).day - 1) ~/ 7,
+                    3,
+                  )
+                : null,
+          ),
+        );
+  }
+}
 
-  // Realistic weekly spending data — current week vs last week
+class _SpentSummaryCard extends StatelessWidget {
+  const _SpentSummaryCard({
+    required this.spend,
+    required this.money,
+    required this.todayBucket,
+  });
+
+  final WeeklySpend spend;
+  final MoneyFormatter money;
+  final int? todayBucket;
+
+  static const List<String> _weekLabels = ['W1', 'W2', 'W3', 'W4'];
+
+  /// "$20.00 this week" for the current month, otherwise the weekly average.
+  String get _secondaryFigure {
+    final bucket = todayBucket;
+    if (bucket != null) {
+      return '${money.format(spend.current[bucket])} this week';
+    }
+    final weeks = spend.current.length;
+    final average = (spend.currentTotal + weeks ~/ 2) ~/ weeks;
+    return '${money.format(average)} avg / week';
+  }
+
   List<BarChartGroupData> _buildBarGroups(Color primary, Color secondary) {
-    final weeks = [
-      [312.0, 280.0],
-      [198.0, 245.0],
-      [421.0, 310.0],
-      [252.61, 237.0],
-    ];
-
-    return List.generate(weeks.length, (i) {
+    return List.generate(spend.current.length, (i) {
       return BarChartGroupData(
         x: i,
         barRods: [
           BarChartRodData(
-            toY: weeks[i][0],
+            toY: money.toMajor(spend.current[i]),
             color: primary,
             width: 16,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
           ),
           BarChartRodData(
-            toY: weeks[i][1],
+            toY: money.toMajor(spend.previous[i]),
             color: secondary,
             width: 16,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
@@ -43,41 +94,36 @@ class SpentSummaryWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primary = AppTheme.primary;
-    final secondary = AppTheme.primaryContainer;
+    const primary = AppTheme.primary;
+    const secondary = AppTheme.primaryContainer;
 
-    // Skeleton extracted: card with label+weekly amt header + large total + grouped bar chart + % labels
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withAlpha(13),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    final highestMinor = [
+      ...spend.current,
+      ...spend.previous,
+    ].fold(0, math.max);
+    // Headroom above the tallest bar; a fixed scale when there is no data.
+    final maxY = highestMinor > 0 ? money.toMajor(highestMinor) * 1.2 : 100.0;
+
+    return ReportCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row — skeleton: "Spent" label left + weekly amt right
+          // Header row: "Spent" label left + weekly amount right
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 'Spent',
-                style: GoogleFonts.ibmPlexSans(
+                style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               Text(
-                '\$252.61 this week',
-                style: GoogleFonts.ibmPlexSans(
+                _secondaryFigure,
+                key: const Key('report_spent_secondary'),
+                style: AppFonts.ibmPlexSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -86,29 +132,34 @@ class SpentSummaryWidget extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          // Large total — skeleton extracted
-          Text(
-            '\$1,184.65',
-            style: GoogleFonts.ibmPlexSans(
-              fontSize: 32,
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurface,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              letterSpacing: -0.5,
+          // Large total
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              money.format(spend.currentTotal),
+              key: const Key('report_spent_total'),
+              style: AppFonts.ibmPlexSans(
+                fontSize: 32,
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                letterSpacing: -0.5,
+              ),
             ),
           ),
           const SizedBox(height: 20),
-          // Grouped bar chart — skeleton extracted: 2 bars per week group
+          // Grouped bar chart: this month and last month per week
           SizedBox(
             height: 140,
             child: BarChart(
               BarChartData(
-                maxY: 500,
+                maxY: maxY,
                 barGroups: _buildBarGroups(primary, secondary),
                 gridData: FlGridData(
                   drawVerticalLine: false,
-                  horizontalInterval: 100,
-                  getDrawingHorizontalLine: (_) => FlLine(
+                  horizontalInterval: maxY / 5,
+                  getDrawingHorizontalLine: (_) => const FlLine(
                     color: AppTheme.outlineVariantLight,
                     strokeWidth: 1,
                     dashArray: [4, 4],
@@ -116,23 +167,20 @@ class SpentSummaryWidget extends StatelessWidget {
                 ),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
-                  leftTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
+                  leftTitles: const AxisTitles(),
+                  rightTitles: const AxisTitles(),
+                  topTitles: const AxisTitles(),
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
                       getTitlesWidget: (value, _) {
-                        const labels = ['W1', 'W2', 'W3', 'W4'];
+                        final index = value.toInt();
+                        if (index < 0 || index >= _weekLabels.length) {
+                          return const SizedBox.shrink();
+                        }
                         return Text(
-                          labels[value.toInt()],
-                          style: GoogleFonts.ibmPlexSans(
+                          _weekLabels[index],
+                          style: AppFonts.ibmPlexSans(
                             fontSize: 11,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -146,13 +194,16 @@ class SpentSummaryWidget extends StatelessWidget {
                     tooltipBgColor: theme.colorScheme.inverseSurface,
                     tooltipRoundedRadius: 8,
                     getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                      final weeks = rodIndex == 0
+                          ? spend.current
+                          : spend.previous;
                       return BarTooltipItem(
-                        '\$${rod.toY.toStringAsFixed(0)}',
+                        money.formatWhole(weeks[groupIndex]),
                         TextStyle(
                           color: theme.colorScheme.onInverseSurface,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          fontFamily: GoogleFonts.ibmPlexSans().fontFamily,
+                          fontFamily: AppFonts.ibmPlexSans().fontFamily,
                         ),
                       );
                     },
@@ -162,21 +213,15 @@ class SpentSummaryWidget extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          // Percentage change labels — skeleton extracted
-          Row(
-            children: [
-              _PercentChip(value: 11.03, label: 'vs avg'),
-              const SizedBox(width: 12),
-              _PercentChip(value: 6.67, label: 'last week'),
-            ],
-          ),
+          // Change versus the month before
+          _ChangeChip(percent: spend.changePercent),
           const SizedBox(height: 12),
           // Legend
-          Row(
+          const Row(
             children: [
-              _LegendDot(color: primary, label: 'This week'),
-              const SizedBox(width: 16),
-              _LegendDot(color: secondary, label: 'Last week'),
+              _LegendDot(color: primary, label: 'This month'),
+              SizedBox(width: 16),
+              _LegendDot(color: secondary, label: 'Last month'),
             ],
           ),
         ],
@@ -185,31 +230,43 @@ class SpentSummaryWidget extends StatelessWidget {
   }
 }
 
-class _PercentChip extends StatelessWidget {
-  final double value;
-  final String label;
+/// Spending change versus last month. Going down is good (success colour).
+class _ChangeChip extends StatelessWidget {
+  const _ChangeChip({required this.percent});
 
-  const _PercentChip({required this.value, required this.label});
+  /// Change in percent; `null` when last month had no spending.
+  final double? percent;
 
   @override
   Widget build(BuildContext context) {
-    final isUp = value > 0;
+    final value = percent;
+    final style = AppFonts.ibmPlexSans(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      color: const Color(0xFF777777),
+    );
+    if (value == null) {
+      return Text(
+        '— vs last month',
+        key: const Key('report_spent_change'),
+        style: style,
+      );
+    }
+
+    final (icon, color) = value > 0
+        ? (Icons.arrow_upward_rounded, AppTheme.warning)
+        : value < 0
+        ? (Icons.arrow_downward_rounded, AppTheme.success)
+        : (Icons.remove_rounded, const Color(0xFF777777));
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          isUp ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
-          size: 12,
-          color: isUp ? AppTheme.warning : AppTheme.success,
-        ),
+        Icon(icon, size: 12, color: color),
         const SizedBox(width: 2),
         Text(
-          '${value.toStringAsFixed(2)}% $label',
-          style: GoogleFonts.ibmPlexSans(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF777777),
-          ),
+          '${value.abs().toStringAsFixed(1)}% vs last month',
+          key: const Key('report_spent_change'),
+          style: style,
         ),
       ],
     );
@@ -217,10 +274,10 @@ class _PercentChip extends StatelessWidget {
 }
 
 class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+
   final Color color;
   final String label;
-
-  const _LegendDot({required this.color, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +292,7 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: GoogleFonts.ibmPlexSans(
+          style: AppFonts.ibmPlexSans(
             fontSize: 11,
             color: const Color(0xFF888888),
           ),

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Fast checks before every commit. Enable once per clone with:
+#   git config core.hooksPath .githooks
+# Works with Git for Windows (runs in its bundled sh).
+
+staged=$(git diff --cached --name-only --diff-filter=ACM | grep '\.dart$' | grep -v '\.g\.dart$' | grep -v '^test/generated_migrations/')
+
+if [ -n "$staged" ]; then
+  echo "pre-commit: checking format"
+  # shellcheck disable=SC2086
+  if ! dart format --output=none --set-exit-if-changed $staged; then
+    echo "pre-commit: run 'dart format .' and stage the result"
+    exit 1
+  fi
+fi
+
+echo "pre-commit: forbidden patterns"
+sh tool/forbidden_patterns.sh || exit 1
+
+echo "pre-commit: analyze"
+flutter analyze --fatal-infos || exit 1
+
+if command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: secret scan"
+  gitleaks protect --staged --redact --no-banner || exit 1
+else
+  echo "pre-commit: gitleaks not installed, skipping secret scan (CI still runs it)"
+fi

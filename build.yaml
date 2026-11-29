@@ -1,0 +1,12 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          named_parameters: true
+          sql:
+            dialect: sqlite
+            options:
+              version: "3.45"
+        generate_for:
+          - lib/core/database/**

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-
+import 'package:expensetracker/theme/app_fonts.dart';
 
 class AppBarWidget extends StatelessWidget implements PreferredSizeWidget {
   final String title;
@@ -41,7 +40,7 @@ class AppBarWidget extends StatelessWidget implements PreferredSizeWidget {
           : leading,
       title: Text(
         title,
-        style: GoogleFonts.ibmPlexSans(
+        style: AppFonts.ibmPlexSans(
           fontSize: 20,
           fontWeight: FontWeight.w700,
           color: theme.colorScheme.onSurface,

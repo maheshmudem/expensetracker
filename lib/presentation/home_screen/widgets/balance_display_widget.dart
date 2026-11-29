@@ -1,24 +1,41 @@
+import 'package:expensetracker/features/reports/domain/reports.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/app_theme.dart';
+/// Home header: total balance over all accounts and its recent change.
+class BalanceDisplayWidget extends ConsumerWidget {
+  /// Creates the header for [trend].
+  const BalanceDisplayWidget({super.key, required this.trend});
 
-class BalanceDisplayWidget extends StatelessWidget {
-  final double totalBalance;
-  final double changePercent;
-  final double changeAmount;
-
-  const BalanceDisplayWidget({
-    super.key,
-    required this.totalBalance,
-    required this.changePercent,
-    required this.changeAmount,
-  });
+  /// Balance today and over the last days.
+  final BalanceTrend trend;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final isPositive = changePercent >= 0;
+    final money = ref.watch(moneyFormatterProvider);
+    final changeMinor = trend.changeMinor;
+    final changePercent = trend.changePercent;
+    final isPositive = changeMinor >= 0;
+
+    final changeText = StringBuffer(money.formatSigned(changeMinor));
+    if (changePercent != null) {
+      changeText.write(
+        '  ${isPositive ? '▲' : '▼'}'
+        '${changePercent.abs().toStringAsFixed(2)}%',
+      );
+    }
+
+    // Split "$6,631.34" into "$6,631" and ".34" for the two-size typography.
+    final balance = money.format(trend.currentMinor);
+    final decimals = money.currency.decimalDigits;
+    final split = balance.length - decimals - 1;
+    final hasFraction = decimals > 0 && split > 0 && balance[split] == '.';
+    final whole = hasFraction ? balance.substring(0, split) : balance;
+    final fraction = hasFraction ? balance.substring(split) : '';
 
     return Column(
       children: [
@@ -40,8 +57,8 @@ class BalanceDisplayWidget extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Main Account',
-                style: GoogleFonts.ibmPlexSans(
+                'All accounts',
+                style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: theme.colorScheme.onSurface,
@@ -73,8 +90,9 @@ class BalanceDisplayWidget extends StatelessWidget {
             ),
             const SizedBox(width: 3),
             Text(
-              '${changeAmount.toStringAsFixed(2)}%  ▲${changePercent.toStringAsFixed(2)}%',
-              style: GoogleFonts.ibmPlexSans(
+              changeText.toString(),
+              key: const Key('home_balance_change'),
+              style: AppFonts.ibmPlexSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: const Color(0xFF777777),
@@ -85,11 +103,12 @@ class BalanceDisplayWidget extends StatelessWidget {
         const SizedBox(height: 4),
         // Large balance — skeleton extracted: centered, dominant
         RichText(
+          key: const Key('home_balance'),
           text: TextSpan(
             children: [
               TextSpan(
-                text: '\$${totalBalance.toInt().toString()}',
-                style: GoogleFonts.ibmPlexSans(
+                text: whole,
+                style: AppFonts.ibmPlexSans(
                   fontSize: 44,
                   fontWeight: FontWeight.w700,
                   color: theme.colorScheme.onSurface,
@@ -97,16 +116,16 @@ class BalanceDisplayWidget extends StatelessWidget {
                   letterSpacing: -1,
                 ),
               ),
-              TextSpan(
-                text:
-                    '.${((totalBalance % 1) * 100).toInt().toString().padLeft(2, '0')}',
-                style: GoogleFonts.ibmPlexSans(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w400,
-                  color: const Color(0xFF888888),
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              if (hasFraction)
+                TextSpan(
+                  text: fraction,
+                  style: AppFonts.ibmPlexSans(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w400,
+                    color: const Color(0xFF888888),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
             ],
           ),
         ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
 
 import '../theme/app_theme.dart';
 
@@ -55,7 +55,7 @@ class StatusBadgeWidget extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: GoogleFonts.ibmPlexSans(
+        style: AppFonts.ibmPlexSans(
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: _textColor(),

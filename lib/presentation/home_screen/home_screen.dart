@@ -1,224 +1,64 @@
+import 'package:expensetracker/core/icons/category_icons.dart';
+import 'package:expensetracker/core/providers.dart';
+import 'package:expensetracker/features/budgets/application/budget_providers.dart';
+import 'package:expensetracker/features/budgets/domain/budget.dart';
+import 'package:expensetracker/features/reports/application/report_providers.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/features/transactions/application/transaction_providers.dart';
+import 'package:expensetracker/features/transactions/domain/transaction.dart';
+import 'package:expensetracker/presentation/add_expense_screen/add_expense_preset.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/action_buttons_widget.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/balance_display_widget.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/budget_progress_widget.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/home_chart_widget.dart';
+import 'package:expensetracker/routes/app_routes.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/widget/empty_state_widget.dart';
+import 'package:expensetracker/widget/loading_skeleton_widget.dart';
+import 'package:expensetracker/widget/transaction_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../../routes/app_routes.dart';
-import '../../theme/app_theme.dart';
-import './widgets/action_buttons_widget.dart';
-import './widgets/balance_display_widget.dart';
-import './widgets/budget_progress_widget.dart';
-import './widgets/home_chart_widget.dart';
-import 'widgets/transection_item_widget.dart';
+/// Most budget rows shown on Home; the Budget tab has the full list.
+const int _maxHomeBudgets = 5;
 
-// TODO: Replace with [Riverpod/Bloc] for production
-
-class TransactionModel {
-  final String id;
-  final String merchant;
-  final String category;
-  final String categoryIcon;
-  final double amount;
-  final bool isCredit;
-  final DateTime date;
-  final String? subAmount;
-  final Color iconColor;
-
-  const TransactionModel({
-    required this.id,
-    required this.merchant,
-    required this.category,
-    required this.categoryIcon,
-    required this.amount,
-    required this.isCredit,
-    required this.date,
-    this.subAmount,
-    required this.iconColor,
-  });
-
-  factory TransactionModel.fromMap(Map<String, dynamic> map) {
-    return TransactionModel(
-      id: map['id'] as String,
-      merchant: map['merchant'] as String,
-      category: map['category'] as String,
-      categoryIcon: map['categoryIcon'] as String,
-      amount: (map['amount'] as num).toDouble(),
-      isCredit: map['isCredit'] as bool,
-      date: DateTime.parse(map['date'] as String),
-      subAmount: map['subAmount'] as String?,
-      iconColor: Color(map['iconColor'] as int),
-    );
-  }
+/// Budgets that are over or near their limit, the most urgent first.
+List<CategoryBudgetStatus> _budgetAlerts(List<CategoryBudgetStatus> items) {
+  return items
+      .where(
+        (item) =>
+            item.state == BudgetState.over ||
+            item.state == BudgetState.nearLimit,
+      )
+      .toList()
+    ..sort((a, b) => b.percentUsed.compareTo(a.percentUsed));
 }
 
-class BudgetModel {
-  final String id;
-  final String category;
-  final String icon;
-  final double budgetAmount;
-  final double spentAmount;
-  final Color color;
-
-  const BudgetModel({
-    required this.id,
-    required this.category,
-    required this.icon,
-    required this.budgetAmount,
-    required this.spentAmount,
-    required this.color,
-  });
-
-  double get progress => (spentAmount / budgetAmount).clamp(0.0, 1.0);
-  double get remaining => budgetAmount - spentAmount;
-  bool get isOverBudget => spentAmount > budgetAmount;
-  bool get isAtRisk => progress > 0.8 && !isOverBudget;
-
-  factory BudgetModel.fromMap(Map<String, dynamic> map) {
-    return BudgetModel(
-      id: map['id'] as String,
-      category: map['category'] as String,
-      icon: map['icon'] as String,
-      budgetAmount: (map['budgetAmount'] as num).toDouble(),
-      spentAmount: (map['spentAmount'] as num).toDouble(),
-      color: Color(map['color'] as int),
-    );
-  }
-}
-
-class HomeScreen extends StatefulWidget {
+/// Home tab: balance, recent transactions and this month's budgets.
+class HomeScreen extends ConsumerStatefulWidget {
+  /// Creates the screen.
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
-  // TODO: Replace with [Riverpod/Bloc] for production
-  late List<TransactionModel> _transactions;
-  late List<BudgetModel> _budgets;
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _listAnimController;
-
-  final List<Map<String, dynamic>> _transactionMaps = [
-    {
-      'id': 't1',
-      'merchant': 'Whole Foods Market',
-      'category': 'Food & Groceries',
-      'categoryIcon': 'shopping_basket',
-      'amount': 73.42,
-      'isCredit': false,
-      'date': '2026-07-26T11:20:00',
-      'subAmount': null,
-      'iconColor': 0xFFEF6C00,
-    },
-    {
-      'id': 't2',
-      'merchant': 'Uber',
-      'category': 'Transport',
-      'categoryIcon': 'directions_car',
-      'amount': 18.75,
-      'isCredit': false,
-      'date': '2026-07-26T09:05:00',
-      'subAmount': null,
-      'iconColor': 0xFF1565C0,
-    },
-    {
-      'id': 't3',
-      'merchant': 'Netflix',
-      'category': 'Entertainment',
-      'categoryIcon': 'play_circle',
-      'amount': 15.99,
-      'isCredit': false,
-      'date': '2026-07-25T18:30:00',
-      'subAmount': null,
-      'iconColor': 0xFF00838F,
-    },
-    {
-      'id': 't4',
-      'merchant': 'Salary Deposit',
-      'category': 'Income',
-      'categoryIcon': 'account_balance',
-      'amount': 3200.00,
-      'isCredit': true,
-      'date': '2026-07-25T09:00:00',
-      'subAmount': null,
-      'iconColor': 0xFF2E7D32,
-    },
-    {
-      'id': 't5',
-      'merchant': 'CVS Pharmacy',
-      'category': 'Health',
-      'categoryIcon': 'local_pharmacy',
-      'amount': 34.18,
-      'isCredit': false,
-      'date': '2026-07-24T16:45:00',
-      'subAmount': null,
-      'iconColor': 0xFFAD1457,
-    },
-    {
-      'id': 't6',
-      'merchant': 'Starbucks',
-      'category': 'Food & Drinks',
-      'categoryIcon': 'local_cafe',
-      'amount': 6.85,
-      'isCredit': false,
-      'date': '2026-07-24T08:15:00',
-      'subAmount': null,
-      'iconColor': 0xFFEF6C00,
-    },
-  ];
-
-  final List<Map<String, dynamic>> _budgetMaps = [
-    {
-      'id': 'b1',
-      'category': 'Food & Groceries',
-      'icon': 'shopping_basket',
-      'budgetAmount': 400.0,
-      'spentAmount': 312.48,
-      'color': 0xFFEF6C00,
-    },
-    {
-      'id': 'b2',
-      'category': 'Transport',
-      'icon': 'directions_car',
-      'budgetAmount': 150.0,
-      'spentAmount': 138.90,
-      'color': 0xFF1565C0,
-    },
-    {
-      'id': 'b3',
-      'category': 'Entertainment',
-      'icon': 'play_circle',
-      'budgetAmount': 100.0,
-      'spentAmount': 127.45,
-      'color': 0xFF00838F,
-    },
-    {
-      'id': 'b4',
-      'category': 'Health',
-      'icon': 'local_pharmacy',
-      'budgetAmount': 200.0,
-      'spentAmount': 89.22,
-      'color': 0xFFAD1457,
-    },
-    {
-      'id': 'b5',
-      'category': 'Shopping',
-      'icon': 'shopping_bag',
-      'budgetAmount': 300.0,
-      'spentAmount': 198.60,
-      'color': 0xFF6A1B9A,
-    },
-  ];
 
   @override
   void initState() {
     super.initState();
-    _transactions = _transactionMaps.map(TransactionModel.fromMap).toList();
-    _budgets = _budgetMaps.map(BudgetModel.fromMap).toList();
     _listAnimController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
     );
-    Future.microtask(() => _listAnimController.forward());
+    Future.microtask(() {
+      if (mounted) _listAnimController.forward();
+    });
   }
 
   @override
@@ -228,6 +68,35 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   bool get _isTablet => MediaQuery.of(context).size.width >= 600;
+
+  // ── Actions ───────────────────────────────────────────────────────────
+
+  void _openAdd() => context.go(AppRoutes.addExpenseScreen);
+
+  void _openTransfer() {
+    ref
+        .read(addExpensePresetProvider.notifier)
+        .request(TransactionType.transfer);
+    context.go(AppRoutes.addExpenseScreen);
+  }
+
+  void _openTransactions() => context.push(AppRoutes.transactionsScreen);
+
+  void _openBudgets() => context.go(AppRoutes.budgetScreen);
+
+  void _showAlerts() {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: AppTheme.surfaceLight,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => const _BudgetAlertsSheet(),
+    );
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -249,29 +118,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              HomeChartWidget(transactions: _transactions),
-              BalanceDisplayWidget(
-                totalBalance: 6631.34,
-                changePercent: 1.74,
-                changeAmount: 87.90,
-              ),
-              const SizedBox(height: 20),
-              ActionButtonsWidget(
-                onAdd: () => context.go(AppRoutes.addExpenseScreen),
-                onReports: () => context.go(AppRoutes.reportsScreen),
-              ),
+              ..._buildOverviewSections(theme),
               const SizedBox(height: 24),
-              _buildSectionHeader(
-                theme,
-                'Recent Transactions',
-                onSeeAll: () {},
-              ),
-              const SizedBox(height: 8),
-              _buildTransactionList(theme),
-              const SizedBox(height: 24),
-              _buildSectionHeader(theme, 'Monthly Budgets', onSeeAll: () {}),
-              const SizedBox(height: 8),
-              BudgetProgressWidget(budgets: _budgets),
+              ..._buildBudgetSections(theme),
               const SizedBox(height: 100),
             ],
           ),
@@ -293,25 +142,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               SliverToBoxAdapter(
                 child: Column(
                   children: [
-                    HomeChartWidget(transactions: _transactions),
-                    BalanceDisplayWidget(
-                      totalBalance: 6631.34,
-                      changePercent: 1.74,
-                      changeAmount: 87.90,
-                    ),
-                    const SizedBox(height: 20),
-                    ActionButtonsWidget(
-                      onAdd: () => context.go(AppRoutes.addExpenseScreen),
-                      onReports: () => context.go(AppRoutes.reportsScreen),
-                    ),
-                    const SizedBox(height: 24),
-                    _buildSectionHeader(
-                      theme,
-                      'Recent Transactions',
-                      onSeeAll: () {},
-                    ),
-                    const SizedBox(height: 8),
-                    _buildTransactionList(theme),
+                    ..._buildOverviewSections(theme),
                     const SizedBox(height: 100),
                   ],
                 ),
@@ -328,9 +159,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 16),
-                _buildSectionHeader(theme, 'Monthly Budgets', onSeeAll: () {}),
-                const SizedBox(height: 8),
-                BudgetProgressWidget(budgets: _budgets),
+                ..._buildBudgetSections(theme),
                 const SizedBox(height: 100),
               ],
             ),
@@ -340,7 +169,42 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// Chart, balance, actions and recent transactions (both layouts).
+  List<Widget> _buildOverviewSections(ThemeData theme) {
+    return [
+      _buildBalance(theme),
+      const SizedBox(height: 20),
+      ActionButtonsWidget(
+        onAdd: _openAdd,
+        onReports: () => context.go(AppRoutes.reportsScreen),
+        onTransfer: _openTransfer,
+      ),
+      const SizedBox(height: 24),
+      _buildSectionHeader(
+        theme,
+        'Recent Transactions',
+        onSeeAll: _openTransactions,
+      ),
+      const SizedBox(height: 8),
+      _buildTransactionList(theme),
+    ];
+  }
+
+  /// "Monthly Budgets" header and card (both layouts).
+  List<Widget> _buildBudgetSections(ThemeData theme) {
+    return [
+      _buildSectionHeader(theme, 'Monthly Budgets', onSeeAll: _openBudgets),
+      const SizedBox(height: 8),
+      _buildBudgets(theme),
+    ];
+  }
+
   Widget _buildSliverAppBar(ThemeData theme) {
+    final statuses = ref
+        .watch(budgetStatusProvider(ref.watch(currentMonthProvider)))
+        .value;
+    final hasAlerts = statuses != null && _budgetAlerts(statuses).isNotEmpty;
+
     return SliverAppBar(
       backgroundColor: AppTheme.backgroundLight,
       elevation: 0,
@@ -358,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
             child: Text(
               'ET',
-              style: GoogleFonts.ibmPlexSans(
+              style: AppFonts.ibmPlexSans(
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
                 color: Colors.white,
@@ -369,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           const SizedBox(width: 10),
           Text(
             'ExpenseTracker',
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 18,
               fontWeight: FontWeight.w700,
               color: theme.colorScheme.onSurface,
@@ -380,17 +244,70 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       actions: [
         IconButton(
           icon: const Icon(Icons.search_rounded),
-          onPressed: () {},
+          tooltip: 'Search transactions',
+          onPressed: _openTransactions,
           color: theme.colorScheme.onSurface,
         ),
         IconButton(
-          icon: const Icon(Icons.notifications_outlined),
-          onPressed: () {},
+          icon: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              const Icon(Icons.notifications_outlined),
+              if (hasAlerts)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Container(
+                    key: const Key('alerts_badge'),
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: AppTheme.error,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppTheme.backgroundLight,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          tooltip: 'Budget alerts',
+          onPressed: _showAlerts,
           color: theme.colorScheme.onSurface,
         ),
         const SizedBox(width: 4),
       ],
     );
+  }
+
+  Widget _buildBalance(ThemeData theme) {
+    return ref
+        .watch(balanceTrendProvider)
+        .when(
+          loading: () => const SizedBox(
+            height: 270,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (_, _) => SizedBox(
+            height: 270,
+            child: Center(
+              child: Text(
+                'Could not load your balance',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+          data: (trend) => Column(
+            children: [
+              HomeChartWidget(points: trend.points),
+              BalanceDisplayWidget(trend: trend),
+            ],
+          ),
+        );
   }
 
   Widget _buildSectionHeader(
@@ -419,7 +336,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ),
               child: Text(
                 'See all',
-                style: GoogleFonts.ibmPlexSans(
+                style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.primary,
@@ -431,10 +348,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildTransactionList(ThemeData theme) {
+  /// The white rounded card every Home section sits in.
+  Widget _buildCard({required Widget child}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
+        width: double.infinity,
         decoration: BoxDecoration(
           color: AppTheme.surfaceLight,
           borderRadius: BorderRadius.circular(16),
@@ -446,44 +365,298 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ],
         ),
-        child: Column(
-          children: List.generate(_transactions.length, (index) {
-            final delay = (index * 60).clamp(0, 400);
-            final animation = CurvedAnimation(
-              parent: _listAnimController,
-              curve: Interval(
-                delay / 600,
-                (delay + 300) / 600,
-                curve: Curves.easeOutCubic,
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildSectionLoading() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16),
+      child: LoadingSkeletonWidget(
+        width: double.infinity,
+        height: 120,
+        borderRadius: 16,
+      ),
+    );
+  }
+
+  Widget _buildSectionError(ThemeData theme, String message) {
+    return _buildCard(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTransactionList(ThemeData theme) {
+    return ref
+        .watch(recentTransactionsProvider)
+        .when(
+          loading: _buildSectionLoading,
+          error: (_, _) =>
+              _buildSectionError(theme, 'Could not load transactions'),
+          data: (transactions) {
+            if (transactions.isEmpty) {
+              return _buildCard(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: EmptyStateWidget(
+                    icon: Icons.receipt_long_outlined,
+                    title: 'No transactions yet',
+                    description: 'Add your first transaction to see it here.',
+                    ctaLabel: 'Add transaction',
+                    onCta: _openAdd,
+                  ),
+                ),
+              );
+            }
+            return _buildCard(
+              child: Column(
+                children: List.generate(transactions.length, (index) {
+                  final entry = transactions[index];
+                  final delay = (index * 60).clamp(0, 400);
+                  final animation = CurvedAnimation(
+                    parent: _listAnimController,
+                    curve: Interval(
+                      delay / 600,
+                      (delay + 300) / 600 > 1 ? 1 : (delay + 300) / 600,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  );
+                  return AnimatedBuilder(
+                    key: ValueKey(entry.id),
+                    animation: animation,
+                    builder: (_, child) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.3),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        TransactionTile(
+                          transaction: entry,
+                          onTap: () =>
+                              context.push(AppRoutes.editTransaction(entry.id)),
+                        ),
+                        if (index < transactions.length - 1)
+                          Divider(
+                            height: 1,
+                            indent: 68,
+                            endIndent: 16,
+                            color: AppTheme.outlineVariantLight,
+                          ),
+                      ],
+                    ),
+                  );
+                }),
               ),
             );
-            return AnimatedBuilder(
-              animation: animation,
-              builder: (_, child) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.3),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
+          },
+        );
+  }
+
+  Widget _buildBudgets(ThemeData theme) {
+    return ref
+        .watch(budgetStatusProvider(ref.watch(currentMonthProvider)))
+        .when(
+          loading: _buildSectionLoading,
+          error: (_, _) => _buildSectionError(theme, 'Could not load budgets'),
+          data: (statuses) {
+            final budgets =
+                statuses.where((status) => status.hasBudget).toList()
+                  ..sort((a, b) => b.percentUsed.compareTo(a.percentUsed));
+            if (budgets.isEmpty) {
+              return _buildCard(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      Text(
+                        'No budgets yet',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Set a monthly limit to keep spending on track.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: _openBudgets,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                        ),
+                        child: Text(
+                          'Set a budget',
+                          style: AppFonts.ibmPlexSans(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            return BudgetProgressWidget(
+              budgets: budgets.take(_maxHomeBudgets).toList(),
+            );
+          },
+        );
+  }
+}
+
+/// Bottom sheet listing this month's budgets that need attention.
+class _BudgetAlertsSheet extends ConsumerWidget {
+  const _BudgetAlertsSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final money = ref.watch(moneyFormatterProvider);
+    final statuses = ref.watch(
+      budgetStatusProvider(ref.watch(currentMonthProvider)),
+    );
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Budget alerts',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 12),
+            statuses.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (_, _) => Text(
+                'Could not load budgets',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              child: Column(
-                children: [
-                  TransactionItemWidget(transaction: _transactions[index]),
-                  if (index < _transactions.length - 1)
-                    Divider(
-                      height: 1,
-                      indent: 68,
-                      endIndent: 16,
-                      color: AppTheme.outlineVariantLight,
+              data: (items) {
+                final alerts = _budgetAlerts(items);
+                if (alerts.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 20,
+                          color: AppTheme.success,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            "You're within all budgets",
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                ],
-              ),
-            );
-          }),
+                  );
+                }
+                return Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final alert in alerts)
+                        _buildAlertRow(theme, alert, money.format),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildAlertRow(
+    ThemeData theme,
+    CategoryBudgetStatus alert,
+    String Function(int minor) format,
+  ) {
+    final isOver = alert.state == BudgetState.over;
+    final color = isOver ? AppTheme.error : AppTheme.warning;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withAlpha(31),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              CategoryIcons.of(alert.category.iconKey),
+              size: 18,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  alert.category.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isOver
+                      ? 'Over budget by ${format(alert.overspentMinor)}'
+                      : '${alert.percentUsed}% used · '
+                            '${format(alert.remainingMinor)} left',
+                  style: AppFonts.ibmPlexSans(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: color,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

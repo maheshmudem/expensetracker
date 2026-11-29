@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:go_router/go_router.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../theme/app_theme.dart';
-import '../../routes/app_routes.dart';
 
 class _OnboardingPage {
   final String title;
@@ -23,14 +23,14 @@ class _OnboardingPage {
   });
 }
 
-class OnboardingScreen extends StatefulWidget {
+class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen>
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     with TickerProviderStateMixin {
   final PageController _pageController = PageController();
   int _currentPage = 0;
@@ -95,18 +95,19 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         curve: Curves.easeInOutCubic,
       );
     } else {
-      context.go(AppRoutes.loginScreen);
+      _finish();
     }
   }
 
-  void _skip() {
-    context.go(AppRoutes.loginScreen);
+  void _skip() => _finish();
+
+  /// Remembers that onboarding is done; the router then shows Login.
+  void _finish() {
+    ref.read(settingsRepositoryProvider).setOnboardingSeen();
   }
 
   @override
   Widget build(BuildContext context) {
-    final page = _pages[_currentPage];
-
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -140,7 +141,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     onPressed: _skip,
                     child: Text(
                       'Skip',
-                      style: GoogleFonts.ibmPlexSans(
+                      style: AppFonts.ibmPlexSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                         color: const Color(0xFF888888),
@@ -191,7 +192,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             _currentPage == _pages.length - 1
                                 ? 'Get Started'
                                 : 'Continue',
-                            style: GoogleFonts.ibmPlexSans(
+                            style: AppFonts.ibmPlexSans(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
@@ -205,18 +206,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   if (_currentPage == _pages.length - 1) ...[
                     const SizedBox(height: 14),
                     GestureDetector(
-                      onTap: () => context.go(AppRoutes.loginScreen),
+                      onTap: () => _finish(),
                       child: RichText(
                         text: TextSpan(
                           text: 'Already have an account? ',
-                          style: GoogleFonts.ibmPlexSans(
+                          style: AppFonts.ibmPlexSans(
                             fontSize: 13,
                             color: const Color(0xFF888888),
                           ),
                           children: [
                             TextSpan(
                               text: 'Sign In',
-                              style: GoogleFonts.ibmPlexSans(
+                              style: AppFonts.ibmPlexSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: AppTheme.primary,
@@ -264,7 +265,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           Text(
             page.title,
             textAlign: TextAlign.center,
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 28,
               fontWeight: FontWeight.w700,
               color: const Color(0xFF1A1A1A),
@@ -276,7 +277,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           Text(
             page.subtitle,
             textAlign: TextAlign.center,
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 15,
               fontWeight: FontWeight.w400,
               color: const Color(0xFF666666),

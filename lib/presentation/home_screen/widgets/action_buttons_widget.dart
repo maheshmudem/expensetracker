@@ -1,17 +1,25 @@
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
-import '../../../theme/app_theme.dart';
-
+/// Home's quick actions: Add, Reports and a square transfer button.
 class ActionButtonsWidget extends StatelessWidget {
-  final VoidCallback onAdd;
-  final VoidCallback onReports;
-
+  /// Creates the row.
   const ActionButtonsWidget({
     super.key,
     required this.onAdd,
     required this.onReports,
+    required this.onTransfer,
   });
+
+  /// Opens the Add screen.
+  final VoidCallback onAdd;
+
+  /// Opens the Reports tab.
+  final VoidCallback onReports;
+
+  /// Opens the Add screen preset to a transfer.
+  final VoidCallback onTransfer;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +46,11 @@ class ActionButtonsWidget extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          _SquareActionButton(icon: Icons.swap_vert_rounded, onTap: () {}),
+          _SquareActionButton(
+            icon: Icons.swap_vert_rounded,
+            tooltip: 'Transfer',
+            onTap: onTransfer,
+          ),
         ],
       ),
     );
@@ -114,7 +126,7 @@ class _ActionButtonState extends State<_ActionButton>
               const SizedBox(width: 6),
               Text(
                 widget.label,
-                style: GoogleFonts.ibmPlexSans(
+                style: AppFonts.ibmPlexSans(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: widget.isPrimary ? Colors.white : AppTheme.primary,
@@ -130,12 +142,21 @@ class _ActionButtonState extends State<_ActionButton>
 
 class _SquareActionButton extends StatelessWidget {
   final IconData icon;
+  final String tooltip;
   final VoidCallback onTap;
 
-  const _SquareActionButton({required this.icon, required this.onTap});
+  const _SquareActionButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
+    return Tooltip(message: tooltip, child: _buildButton());
+  }
+
+  Widget _buildButton() {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),

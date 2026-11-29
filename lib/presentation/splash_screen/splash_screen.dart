@@ -1,18 +1,22 @@
+import 'package:expensetracker/routes/app_gate.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../theme/app_theme.dart';
-import '../../routes/app_routes.dart';
-
-class SplashScreen extends StatefulWidget {
+/// Brand animation shown while the encrypted database opens.
+///
+/// It never navigates itself: when the animation ends it reports to
+/// [splashFinishedProvider] and the router decides where to go.
+class SplashScreen extends ConsumerStatefulWidget {
+  /// Creates the screen.
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _logoController;
   late AnimationController _textController;
@@ -72,16 +76,26 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _startAnimations() async {
-    await Future.delayed(const Duration(milliseconds: 200));
-    _logoController.forward();
-    await Future.delayed(const Duration(milliseconds: 500));
-    _textController.forward();
-    await Future.delayed(const Duration(milliseconds: 300));
-    _progressController.forward();
-    await Future.delayed(const Duration(milliseconds: 2200));
-    if (mounted) {
-      context.go(AppRoutes.onboardingScreen);
+    if (!ref.read(splashAnimationProvider)) {
+      // Tests skip the animation; finish right after the first frame.
+      for (final c in [_logoController, _textController, _progressController]) {
+        c.value = 1;
+      }
+      await Future<void>.delayed(Duration.zero);
+      if (mounted) ref.read(splashFinishedProvider.notifier).finish();
+      return;
     }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
+    _logoController.forward();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    _textController.forward();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
+    _progressController.forward();
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    if (mounted) ref.read(splashFinishedProvider.notifier).finish();
   }
 
   @override
@@ -191,8 +205,8 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Column(
                     children: [
                       Text(
-                        'ExpenseTra',
-                        style: GoogleFonts.ibmPlexSans(
+                        'ExpenseTracker',
+                        style: AppFonts.ibmPlexSans(
                           fontSize: 34,
                           fontWeight: FontWeight.w800,
                           color: Colors.white,
@@ -202,7 +216,7 @@ class _SplashScreenState extends State<SplashScreen>
                       const SizedBox(height: 6),
                       Text(
                         'Smart Money Management',
-                        style: GoogleFonts.ibmPlexSans(
+                        style: AppFonts.ibmPlexSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
                           color: Colors.white.withAlpha(191),
@@ -246,7 +260,7 @@ class _SplashScreenState extends State<SplashScreen>
                           const SizedBox(height: 16),
                           Text(
                             'Loading...',
-                            style: GoogleFonts.ibmPlexSans(
+                            style: AppFonts.ibmPlexSans(
                               fontSize: 12,
                               color: Colors.white.withAlpha(153),
                               fontWeight: FontWeight.w400,

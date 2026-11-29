@@ -2,7 +2,7 @@
 // Scaffold.backgroundColor = AppTheme.backgroundLight — ALL screens
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
 
 class AppTheme {
   // Primary palette — deep green (money, growth, trust)
@@ -43,6 +43,7 @@ class AppTheme {
 
   static ThemeData get lightTheme => ThemeData(
     useMaterial3: true,
+    fontFamily: AppFonts.family,
     colorScheme: const ColorScheme.light(
       primary: primary,
       onPrimary: Colors.white,
@@ -64,7 +65,7 @@ class AppTheme {
       inverseSurface: Color(0xFF1A1A1A),
       onInverseSurface: Colors.white,
     ),
-    textTheme: GoogleFonts.ibmPlexSansTextTheme(
+    textTheme: AppFonts.ibmPlexSansTextTheme(
       const TextTheme(
         displayLarge: TextStyle(
           fontSize: 36,
@@ -107,7 +108,7 @@ class AppTheme {
       elevation: 0,
       scrolledUnderElevation: 1,
       centerTitle: false,
-      titleTextStyle: GoogleFonts.ibmPlexSans(
+      titleTextStyle: AppFonts.ibmPlexSans(
         fontSize: 20,
         fontWeight: FontWeight.w700,
         color: const Color(0xFF1A1A1A),
@@ -148,13 +149,13 @@ class AppTheme {
       indicatorColor: primaryContainer,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
-          return GoogleFonts.ibmPlexSans(
+          return AppFonts.ibmPlexSans(
             fontSize: 11,
             fontWeight: FontWeight.w600,
             color: primary,
           );
         }
-        return GoogleFonts.ibmPlexSans(
+        return AppFonts.ibmPlexSans(
           fontSize: 11,
           fontWeight: FontWeight.w400,
           color: const Color(0xFF777777),
@@ -178,7 +179,7 @@ class AppTheme {
     chipTheme: ChipThemeData(
       backgroundColor: surfaceVariantLight,
       selectedColor: primaryContainer,
-      labelStyle: GoogleFonts.ibmPlexSans(
+      labelStyle: AppFonts.ibmPlexSans(
         fontSize: 12,
         fontWeight: FontWeight.w500,
       ),
@@ -190,6 +191,7 @@ class AppTheme {
 
   static ThemeData get darkTheme => ThemeData(
     useMaterial3: true,
+    fontFamily: AppFonts.family,
     colorScheme: const ColorScheme.dark(
       primary: primaryMuted,
       onPrimary: Color(0xFF0A2A0A),
@@ -208,7 +210,7 @@ class AppTheme {
       inverseSurface: Color(0xFFE6E6E6),
       onInverseSurface: Color(0xFF1A1A1A),
     ),
-    textTheme: GoogleFonts.ibmPlexSansTextTheme(
+    textTheme: AppFonts.ibmPlexSansTextTheme(
       const TextTheme(
         displayLarge: TextStyle(
           fontSize: 36,

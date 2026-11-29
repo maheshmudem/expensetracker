@@ -1,0 +1,264 @@
+-- Expense Tracker schema, version 1.
+--
+-- Conventions, explained in docs/database/schema.md
+--   * money      INTEGER minor units (cents); never REAL
+--   * timestamps INTEGER unix seconds, UTC (`*_at`)
+--   * dates      TEXT 'YYYY-MM-DD' as the user saw them (`local_date`)
+--   * months     TEXT 'YYYY-MM'
+--   * ids        TEXT UUIDv7; seed rows use fixed readable ids
+--
+-- Any change here needs a schemaVersion bump, a migration step and a new
+-- snapshot in drift_schemas/ (see docs/database/migrations.md).
+
+-- Single-row tables -------------------------------------------------------
+
+CREATE TABLE app_meta (
+  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+  install_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  created_schema_version INTEGER NOT NULL,
+  last_backup_at INTEGER,
+  last_restore_at INTEGER
+) AS AppMetaRow;
+
+CREATE TABLE app_settings (
+  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+  currency_code TEXT NOT NULL DEFAULT 'USD' CHECK (length(currency_code) = 3),
+  onboarding_seen BOOLEAN NOT NULL DEFAULT FALSE,
+  notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  biometric_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  auto_lock_seconds INTEGER NOT NULL DEFAULT 60 CHECK (auto_lock_seconds >= 0),
+  updated_at INTEGER NOT NULL
+) AS AppSettingsRow;
+
+CREATE TABLE user_account (
+  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+  display_name TEXT NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 60),
+  email TEXT NOT NULL COLLATE NOCASE CHECK (length(email) BETWEEN 3 AND 254),
+  password_hash TEXT NOT NULL,
+  password_changed_at INTEGER NOT NULL,
+  failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+  lockout_until INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) AS UserAccountRow;
+
+CREATE TABLE auth_session (
+  id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+  is_signed_in BOOLEAN NOT NULL DEFAULT FALSE,
+  signed_in_at INTEGER
+) AS AuthSessionRow;
+
+-- Accounts ----------------------------------------------------------------
+
+CREATE TABLE accounts (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 40),
+  type TEXT NOT NULL CHECK (type IN ('cash', 'savings', 'investment')),
+  opening_balance_minor INTEGER NOT NULL DEFAULT 0,
+  opening_date TEXT NOT NULL
+    CHECK (opening_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  archived_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (name)
+) AS AccountRow;
+
+-- At most one default account.
+CREATE UNIQUE INDEX accounts_one_default ON accounts (is_default) WHERE is_default = 1;
+
+-- Categories --------------------------------------------------------------
+
+CREATE TABLE categories (
+  id TEXT NOT NULL PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+  name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 40),
+  short_name TEXT CHECK (short_name IS NULL OR length(short_name) <= 14),
+  icon_key TEXT NOT NULL,
+  color_argb INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_system BOOLEAN NOT NULL DEFAULT FALSE,
+  archived_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (kind, name)
+) AS CategoryRow;
+
+-- Transactions ------------------------------------------------------------
+
+CREATE TABLE transactions (
+  id TEXT NOT NULL PRIMARY KEY,
+  type TEXT NOT NULL CHECK (type IN ('expense', 'income', 'transfer')),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE RESTRICT,
+  transfer_account_id TEXT REFERENCES accounts (id) ON DELETE RESTRICT,
+  category_id TEXT REFERENCES categories (id) ON DELETE RESTRICT,
+  merchant TEXT CHECK (merchant IS NULL OR length(merchant) <= 80),
+  note TEXT CHECK (note IS NULL OR length(note) <= 500),
+  local_date TEXT NOT NULL
+    CHECK (local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  occurred_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER,
+  CHECK (
+    (type = 'transfer' AND transfer_account_id IS NOT NULL
+       AND transfer_account_id <> account_id AND category_id IS NULL)
+    OR
+    (type <> 'transfer' AND transfer_account_id IS NULL AND category_id IS NOT NULL)
+  )
+) AS TransactionRow;
+
+CREATE INDEX tx_by_date ON transactions (local_date DESC, occurred_at DESC, id DESC)
+  WHERE deleted_at IS NULL;
+CREATE INDEX tx_by_category_date ON transactions (category_id, local_date)
+  WHERE deleted_at IS NULL;
+CREATE INDEX tx_by_account_date ON transactions (account_id, local_date)
+  WHERE deleted_at IS NULL;
+CREATE INDEX tx_by_transfer_account ON transactions (transfer_account_id, local_date)
+  WHERE transfer_account_id IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX tx_by_type_date ON transactions (type, local_date)
+  WHERE deleted_at IS NULL;
+
+-- An expense needs an expense category, an income an income category.
+CREATE TRIGGER tx_category_kind_insert BEFORE INSERT ON transactions
+WHEN NEW.category_id IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'category_kind_mismatch')
+  WHERE (SELECT kind FROM categories WHERE id = NEW.category_id) <> NEW.type;
+END;
+
+CREATE TRIGGER tx_category_kind_update BEFORE UPDATE OF category_id, type ON transactions
+WHEN NEW.category_id IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'category_kind_mismatch')
+  WHERE (SELECT kind FROM categories WHERE id = NEW.category_id) <> NEW.type;
+END;
+
+-- Budgets -----------------------------------------------------------------
+-- Effective-dated: the limit for month M is the row with the greatest
+-- effective_from <= M. A limit of 0 means "no budget from this month on".
+
+CREATE TABLE budgets (
+  id TEXT NOT NULL PRIMARY KEY,
+  category_id TEXT NOT NULL REFERENCES categories (id) ON DELETE RESTRICT,
+  effective_from TEXT NOT NULL
+    CHECK (effective_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
+  limit_minor INTEGER NOT NULL CHECK (limit_minor >= 0),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (category_id, effective_from)
+) AS BudgetRow;
+
+-- Derived balances --------------------------------------------------------
+-- One signed row per money movement of an account. Balances are always
+-- SUM(delta_minor) over this view; no balance is ever stored.
+
+CREATE VIEW account_movements AS
+  SELECT account_id AS account_id,
+         local_date AS local_date,
+         CASE type WHEN 'income' THEN amount_minor ELSE -amount_minor END AS delta_minor
+    FROM transactions
+   WHERE deleted_at IS NULL
+  UNION ALL
+  SELECT transfer_account_id, local_date, amount_minor
+    FROM transactions
+   WHERE type = 'transfer' AND deleted_at IS NULL
+  UNION ALL
+  SELECT id, opening_date, opening_balance_minor
+    FROM accounts;
+
+-- Queries -----------------------------------------------------------------
+
+-- Balance of every account (opening balance + movements).
+accountBalances:
+SELECT a.**,
+       CAST(COALESCE((SELECT SUM(m.delta_minor)
+                        FROM account_movements m
+                       WHERE m.account_id = a.id), 0) AS INTEGER) AS balance_minor
+  FROM accounts a
+ ORDER BY a.sort_order, a.name;
+
+-- Net worth before a date: the starting point of the balance trend.
+balanceBefore:
+SELECT CAST(COALESCE(SUM(delta_minor), 0) AS INTEGER) AS balance_minor
+  FROM account_movements
+ WHERE local_date < :date;
+
+-- Net change per day in a closed date range.
+dailyMovements:
+SELECT local_date AS day,
+       CAST(SUM(delta_minor) AS INTEGER) AS delta_minor
+  FROM account_movements
+ WHERE local_date >= :fromDate AND local_date <= :toDate
+ GROUP BY local_date
+ ORDER BY local_date;
+
+-- Net worth grouped by account type (Reports > Total Assets).
+assetsByType:
+SELECT a.type AS type,
+       CAST(SUM(m.delta_minor) AS INTEGER) AS balance_minor
+  FROM account_movements m
+  JOIN accounts a ON a.id = m.account_id
+ GROUP BY a.type;
+
+-- Expense per week bucket (1: days 1-7 ... 4: day 22 to month end).
+weeklySpend:
+SELECT substr(local_date, 1, 7) AS ym,
+       CAST(MIN((CAST(substr(local_date, 9, 2) AS INTEGER) - 1) / 7, 3) + 1 AS INTEGER) AS week_no,
+       CAST(SUM(amount_minor) AS INTEGER) AS spent_minor
+  FROM transactions
+ WHERE deleted_at IS NULL AND type = 'expense'
+   AND local_date >= :fromDate AND local_date < :toDateExclusive
+ GROUP BY 1, 2;
+
+-- Income and expense totals per month.
+monthlyCashflow:
+SELECT substr(local_date, 1, 7) AS ym,
+       CAST(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END) AS INTEGER) AS income_minor,
+       CAST(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END) AS INTEGER) AS expense_minor
+  FROM transactions
+ WHERE deleted_at IS NULL AND type IN ('income', 'expense')
+   AND local_date >= :fromDate AND local_date < :toDateExclusive
+ GROUP BY 1
+ ORDER BY 1;
+
+-- Spent vs budget for every expense category in one month. Archived
+-- categories only show up in months where they have spending.
+categoryBudgetStatus:
+SELECT c.**,
+       CAST(COALESCE(s.spent, 0) AS INTEGER) AS spent_minor,
+       (SELECT b.limit_minor
+          FROM budgets b
+         WHERE b.category_id = c.id AND b.effective_from <= :ym
+         ORDER BY b.effective_from DESC
+         LIMIT 1) AS limit_minor
+  FROM categories c
+  LEFT JOIN (SELECT category_id, SUM(amount_minor) AS spent
+               FROM transactions
+              WHERE deleted_at IS NULL AND type = 'expense'
+                AND local_date >= :fromDate AND local_date < :toDateExclusive
+              GROUP BY category_id) s ON s.category_id = c.id
+ WHERE c.kind = 'expense' AND (c.archived_at IS NULL OR s.spent > 0)
+ ORDER BY c.sort_order, c.name;
+
+-- Total of one transaction type in a half-open date range.
+totalByType:
+SELECT CAST(COALESCE(SUM(amount_minor), 0) AS INTEGER) AS total_minor
+  FROM transactions
+ WHERE deleted_at IS NULL AND type = :type
+   AND local_date >= :fromDate AND local_date < :toDateExclusive;
+
+-- Number of live transactions.
+transactionCount:
+SELECT COUNT(*) AS total FROM transactions WHERE deleted_at IS NULL;
+
+-- How many transactions reference a category / an account (delete guards).
+categoryUsage:
+SELECT COUNT(*) AS total FROM transactions WHERE category_id = :categoryId;
+
+accountUsage:
+SELECT COUNT(*) AS total FROM transactions
+ WHERE account_id = :accountId OR transfer_account_id = :accountId;

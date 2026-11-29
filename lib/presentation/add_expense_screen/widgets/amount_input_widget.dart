@@ -1,23 +1,31 @@
+import 'package:expensetracker/core/money/money_parser.dart';
+import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
+import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../theme/app_theme.dart';
-
-class AmountInputWidget extends StatefulWidget {
-  final TextEditingController controller;
-
+/// The large amount field with quick-amount chips.
+class AmountInputWidget extends ConsumerWidget {
+  /// Creates the amount card writing into [controller].
   const AmountInputWidget({super.key, required this.controller});
 
-  @override
-  State<AmountInputWidget> createState() => _AmountInputWidgetState();
-}
+  /// Holds the amount as typed, in major units.
+  final TextEditingController controller;
 
-class _AmountInputWidgetState extends State<AmountInputWidget> {
-  // TODO: Replace with [Riverpod/Bloc] for production
+  /// Quick amounts offered below the field, in major units.
+  static const List<int> _quickAmounts = [5, 10, 20, 50, 100];
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final money = ref.watch(moneyFormatterProvider);
+    final decimals = money.currency.decimalDigits;
+    final pattern = decimals == 0
+        ? RegExp(r'^\d+')
+        : RegExp('^\\d+\\.?\\d{0,$decimals}');
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
@@ -37,7 +45,7 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
         children: [
           Text(
             'Amount',
-            style: GoogleFonts.ibmPlexSans(
+            style: AppFonts.ibmPlexSans(
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: theme.colorScheme.onSurfaceVariant,
@@ -49,8 +57,8 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
-                '\$',
-                style: GoogleFonts.ibmPlexSans(
+                money.currency.symbol,
+                style: AppFonts.ibmPlexSans(
                   fontSize: 36,
                   fontWeight: FontWeight.w300,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -59,16 +67,13 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
               const SizedBox(width: 4),
               Expanded(
                 child: TextFormField(
-                  controller: widget.controller,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  key: const Key('amount_field'),
+                  controller: controller,
+                  keyboardType: TextInputType.numberWithOptions(
+                    decimal: decimals > 0,
                   ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d+\.?\d{0,2}'),
-                    ),
-                  ],
-                  style: GoogleFonts.ibmPlexSans(
+                  inputFormatters: [FilteringTextInputFormatter.allow(pattern)],
+                  style: AppFonts.ibmPlexSans(
                     fontSize: 44,
                     fontWeight: FontWeight.w700,
                     color: theme.colorScheme.onSurface,
@@ -76,8 +81,8 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
                     letterSpacing: -1,
                   ),
                   decoration: InputDecoration(
-                    hintText: '0.00',
-                    hintStyle: GoogleFonts.ibmPlexSans(
+                    hintText: money.formatPlain(0),
+                    hintStyle: AppFonts.ibmPlexSans(
                       fontSize: 44,
                       fontWeight: FontWeight.w300,
                       color: theme.colorScheme.onSurfaceVariant.withAlpha(102),
@@ -89,9 +94,14 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
                     contentPadding: EdgeInsets.zero,
                   ),
                   validator: (v) {
-                    if (v == null || v.isEmpty) return 'Enter an amount';
-                    final amt = double.tryParse(v);
-                    if (amt == null || amt <= 0) return 'Enter a valid amount';
+                    if (v == null || v.trim().isEmpty) return 'Enter an amount';
+                    final minor = MoneyParser.tryParse(
+                      v,
+                      decimalDigits: decimals,
+                    );
+                    if (minor == null || minor <= 0) {
+                      return 'Enter a valid amount';
+                    }
                     return null;
                   },
                 ),
@@ -103,12 +113,12 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: [5.0, 10.0, 20.0, 50.0, 100.0].map((amt) {
+              children: _quickAmounts.map((major) {
+                final minor = major * money.currency.minorPerMajor;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: InkWell(
-                    onTap: () =>
-                        widget.controller.text = amt.toStringAsFixed(2),
+                    onTap: () => controller.text = money.formatPlain(minor),
                     borderRadius: BorderRadius.circular(100),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -121,8 +131,8 @@ class _AmountInputWidgetState extends State<AmountInputWidget> {
                         border: Border.all(color: AppTheme.primaryContainer),
                       ),
                       child: Text(
-                        '\$${amt.toStringAsFixed(0)}',
-                        style: GoogleFonts.ibmPlexSans(
+                        money.formatWhole(minor),
+                        style: AppFonts.ibmPlexSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.primary,
