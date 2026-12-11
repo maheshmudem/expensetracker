@@ -44,6 +44,14 @@ abstract final class CategoryIcons {
     'swap_horiz': Icons.swap_horiz_rounded,
     'more_horiz': Icons.more_horiz_rounded,
     'category': Icons.category_rounded,
+    'subscriptions': Icons.subscriptions_rounded,
+    'beach_access': Icons.beach_access_rounded,
+    'star': Icons.star_rounded,
+    'flag': Icons.flag_rounded,
+    'diamond': Icons.diamond_rounded,
+    'shield': Icons.shield_rounded,
+    'music_note': Icons.music_note_rounded,
+    'coffee': Icons.coffee_rounded,
   };
 
   /// Every selectable key, in display order.

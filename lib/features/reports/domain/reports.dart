@@ -137,6 +137,59 @@ class ProfileStats {
   int get savedMinor => incomeMinor - spentMinor;
 }
 
+/// Expense and income totals of one calendar day (calendar heat map).
+class DayTotals {
+  /// Creates daily totals.
+  const DayTotals({required this.expenseMinor, required this.incomeMinor});
+
+  /// Expenses on this day, in minor units.
+  final int expenseMinor;
+
+  /// Income on this day, in minor units.
+  final int incomeMinor;
+
+  /// Income minus expenses.
+  int get netMinor => incomeMinor - expenseMinor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DayTotals &&
+      other.expenseMinor == expenseMinor &&
+      other.incomeMinor == incomeMinor;
+
+  @override
+  int get hashCode => Object.hash(expenseMinor, incomeMinor);
+}
+
+/// Expenses grouped by category over a date range (for insights).
+class CategorySpend {
+  /// Creates a category spend entry.
+  const CategorySpend({
+    required this.categoryId,
+    required this.name,
+    required this.spentMinor,
+  });
+
+  /// Primary key of the category.
+  final String categoryId;
+
+  /// Category name.
+  final String name;
+
+  /// Total expenses in the range, in minor units.
+  final int spentMinor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CategorySpend &&
+      other.categoryId == categoryId &&
+      other.name == name &&
+      other.spentMinor == spentMinor;
+
+  @override
+  int get hashCode => Object.hash(categoryId, name, spentMinor);
+}
+
 /// Computed figures for Home, Reports and Profile.
 abstract interface class ReportsRepository {
   /// Total balance for each of the [days] days ending on [today].
@@ -153,4 +206,16 @@ abstract interface class ReportsRepository {
 
   /// Profile figures for the month containing [today].
   Stream<ProfileStats> watchProfileStats(String today);
+
+  /// Expense and income per day (`YYYY-MM-DD`) in [month].
+  Stream<Map<String, DayTotals>> watchDailyTotals(YearMonth month);
+
+  /// Total expenses on a single calendar day (`YYYY-MM-DD`).
+  Stream<int> watchDayExpense(String day);
+
+  /// Expenses grouped by category in `[fromDate, toDateExclusive)`.
+  Stream<List<CategorySpend>> watchCategorySpendBetween(
+    String fromDate,
+    String toDateExclusive,
+  );
 }

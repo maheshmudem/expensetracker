@@ -1,6 +1,6 @@
 import 'package:expensetracker/features/backup/domain/backup_rules.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// Asks for a backup passphrase. Returns `null` when cancelled.
@@ -74,11 +74,16 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         widget.title,
-        style: AppFonts.ibmPlexSans(fontSize: 18, fontWeight: FontWeight.w700),
+        style: AppFonts.ibmPlexSans(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: colors.textPrimary,
+        ),
       ),
       content: Form(
         key: _formKey,
@@ -91,7 +96,7 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
               style: AppFonts.ibmPlexSans(
                 fontSize: 13,
                 height: 1.5,
-                color: const Color(0xFF555555),
+                color: colors.textSecondary,
               ),
             ),
             const SizedBox(height: 16),
@@ -130,7 +135,7 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(
             'Cancel',
-            style: AppFonts.ibmPlexSans(color: const Color(0xFF777777)),
+            style: AppFonts.ibmPlexSans(color: colors.textSecondary),
           ),
         ),
         TextButton(
@@ -139,7 +144,7 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
             widget.confirmLabel,
             style: AppFonts.ibmPlexSans(
               fontWeight: FontWeight.w700,
-              color: AppTheme.primary,
+              color: colors.brand,
             ),
           ),
         ),

@@ -41,7 +41,7 @@ enum AuthStatus {
   /// An account exists but nobody is signed in.
   signedOut,
 
-  /// Signed in, but the biometric lock is engaged.
+  /// Signed in, but the app lock is engaged (PIN, password or biometrics).
   locked,
 
   /// Signed in and using the app.
@@ -58,6 +58,14 @@ abstract final class AuthRules {
 
   /// Failed attempts allowed before the first lockout.
   static const int maxAttempts = 5;
+
+  /// Shortest PIN.
+  static const int minPinLength = 4;
+
+  /// Longest PIN.
+  static const int maxPinLength = 6;
+
+  static final RegExp _digits = RegExp(r'^[0-9]+$');
 
   static final RegExp _email = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -92,7 +100,33 @@ abstract final class AuthRules {
     return null;
   }
 
+  /// Error text for a new [pin], or `null` when valid.
+  ///
+  /// 4 to 6 digits. Rejects the PINs people guess first: one repeated digit
+  /// (`0000`, `111111`) and straight runs (`1234`, `4321`, `123456`).
+  static String? validatePin(String? pin) {
+    final value = pin ?? '';
+    if (value.isEmpty) return 'PIN is required';
+    if (!_digits.hasMatch(value)) return 'Use digits only';
+    if (value.length < minPinLength || value.length > maxPinLength) {
+      return 'Use $minPinLength to $maxPinLength digits';
+    }
+    final digits = value.codeUnits;
+    bool every(int step) {
+      for (var i = 1; i < digits.length; i++) {
+        if (digits[i] - digits[i - 1] != step) return false;
+      }
+      return true;
+    }
+
+    if (every(0)) return 'Avoid repeating the same digit';
+    if (every(1) || every(-1)) return 'Avoid simple sequences like 1234';
+    return null;
+  }
+
   /// How long sign-in is blocked after [failedAttempts] wrong passwords.
+  ///
+  /// PIN and password failures count together.
   ///
   /// Nothing for the first 4; then 30 s, doubling each time, capped at 15 min.
   static Duration lockoutFor(int failedAttempts) {
@@ -142,4 +176,26 @@ abstract interface class AuthRepository {
     required String name,
     required String email,
   });
+
+  /// Whether an unlock PIN is set.
+  Future<bool> hasPin();
+
+  /// Whether an unlock PIN is set, re-emitted when it changes.
+  Stream<bool> watchHasPin();
+
+  /// Sets or replaces the unlock PIN after verifying [currentPassword].
+  ///
+  /// [pin] must pass [AuthRules.validatePin]. A wrong password counts as a
+  /// failed attempt and is subject to the lockout.
+  Future<Result<void>> setPin({
+    required String currentPassword,
+    required String pin,
+  });
+
+  /// Removes the unlock PIN. The password keeps working.
+  Future<Result<void>> removePin();
+
+  /// Checks [pin] (unlock). Shares the failure counter and lockout with the
+  /// password checks.
+  Future<Result<void>> verifyPin(String pin);
 }

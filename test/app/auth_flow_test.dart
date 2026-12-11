@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/features/settings/data/drift_settings_repository.dart';
 import 'package:expensetracker/presentation/home_screen/home_screen.dart';
@@ -174,6 +175,82 @@ void main() {
     expect(find.text('Restore from backup'), findsOneWidget);
     expect(find.text('Erase data and start over'), findsOneWidget);
     expect(find.text('Try again'), findsNothing, reason: 'retry cannot help');
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('app lock auto-locks on resume without biometrics after delay', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    final settings = DriftSettingsRepository(db);
+    await settings.setAppLockEnabled(enabled: true);
+    await settings.setAutoLockSeconds(60);
+    final biometric = FakeBiometricAuth();
+
+    // Cold start locks when appLockEnabled is on; unlock with password first.
+    await pumpApp(tester, db, biometric: biometric);
+    expect(find.byType(LockScreen), findsOneWidget);
+    expect(biometric.prompts, 0, reason: 'biometrics are disabled');
+
+    await tester.enterText(
+      find.byKey(const Key('lock_password_field')),
+      testPassword,
+    );
+    await act(tester, () => tester.tap(find.text('Unlock with password')));
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    // Away for less than autoLockSeconds: stays unlocked.
+    await withClock(testClock, () async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await settle(tester);
+    });
+    await withClock(
+      Clock.fixed(testNow.add(const Duration(seconds: 30))),
+      () async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settle(tester);
+      },
+    );
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    // Away for at least autoLockSeconds: locks on resume.
+    await withClock(testClock, () async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await settle(tester);
+    });
+    await withClock(
+      Clock.fixed(testNow.add(const Duration(seconds: 61))),
+      () async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settle(tester);
+      },
+    );
+    expect(find.byType(LockScreen), findsOneWidget);
+    expect(biometric.prompts, 0);
+
+    // Unlock again, set delay to 0 (immediately), pause and resume at once.
+    await tester.enterText(
+      find.byKey(const Key('lock_password_field')),
+      testPassword,
+    );
+    await act(tester, () => tester.tap(find.text('Unlock with password')));
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    await settings.setAutoLockSeconds(0);
+    await settle(tester);
+
+    await withClock(testClock, () async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await settle(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+    });
+    expect(find.byType(LockScreen), findsOneWidget);
+
     await disposeApp(tester, db);
   });
 }

@@ -30,6 +30,7 @@ The rule is enforced by `test/architecture/import_rules_test.dart`, which scans 
 |---|---|
 | UI never talks to the database directly | `lib/presentation` and `lib/widget` may not import `package:drift`, `package:sqlite3`, `core/database/` or any `features/*/data/` |
 | UI never touches secure storage or hashing directly | no `flutter_secure_storage`, `hashlib`, `local_auth` or `core/security/` in UI code |
+| UI uses platform plugins only through gateways | no `flutter_local_notifications`, `image_picker`, `timezone` or `flutter_timezone` in UI code |
 | Domain is pure | `features/*/domain` may not import `package:flutter/`, Riverpod, Drift, `data`, `application`, `presentation` or `core/database/` |
 | Data and core never depend on UI | no imports of `presentation/`, `widget/` or `routes/` from `core` or `features` |
 | Package imports only | no relative imports inside `lib/core` and `lib/features`, so the scan cannot be bypassed |
@@ -46,13 +47,13 @@ The rule is enforced by `test/architecture/import_rules_test.dart`, which scans 
 | `lib/presentation` | Screens. Read providers, render `AsyncValue`, call repository methods, show failures | `lib/presentation/lock_screen/lock_screen.dart` |
 | `lib/widget` | Widgets used by more than one screen | `lib/widget/transaction_tile.dart` |
 | `lib/routes` | Route table and the redirect rules | `lib/routes/app_gate.dart` |
-| `lib/theme` | Colours, text theme, font helper | `lib/theme/app_theme.dart` |
+| `lib/theme` | Light & dark themes, semantic tokens (`AppColors`), motion (`AppMotion`), font helper (`AppFonts`) | `lib/theme/app_colors.dart` |
 
 The `backup` feature has no repository. Its `data` layer is `BackupService`, which works on database files, and its `application` layer is `BackupController`.
 
 ## Provider graph
 
-All dependencies are wired with hand-written Riverpod providers. Tests replace the leaves (`secureStoreProvider`, `passwordHasherProvider`, `biometricAuthProvider`, `fileGatewayProvider`, `databaseProvider`).
+All dependencies are wired with hand-written Riverpod providers. Tests replace the leaves (`secureStoreProvider`, `passwordHasherProvider`, `biometricAuthProvider`, `fileGatewayProvider`, `notificationGatewayProvider`, `imageGatewayProvider`, `deviceIntegrityProvider`, `hapticsProvider`, `databaseProvider`).
 
 ```mermaid
 flowchart TD

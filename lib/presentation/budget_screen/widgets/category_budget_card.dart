@@ -2,8 +2,9 @@ import 'package:expensetracker/core/icons/category_icons.dart';
 import 'package:expensetracker/core/money/money_formatter.dart';
 import 'package:expensetracker/features/budgets/domain/budget.dart';
 import 'package:expensetracker/presentation/budget_screen/widgets/budget_format.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
@@ -26,24 +27,24 @@ class CategoryBudgetCard extends StatelessWidget {
   /// Called when the card is tapped.
   final VoidCallback onEdit;
 
-  static const Color _neutral = Color(0xFF888888);
-
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
     final category = status.category;
     final state = status.state;
     final isOver = state == BudgetState.over;
 
     final (statusLabel, statusColor) = switch (state) {
-      BudgetState.over => ('Over budget', AppTheme.error),
-      BudgetState.nearLimit => ('Near limit', AppTheme.warning),
-      BudgetState.onTrack => ('On track', AppTheme.success),
-      BudgetState.noBudget => ('No limit set', _neutral),
+      BudgetState.over => ('Over budget', colors.danger),
+      BudgetState.nearLimit => ('Near limit', colors.warning),
+      BudgetState.onTrack => ('On track', colors.success),
+      BudgetState.noBudget => ('No limit set', colors.textTertiary),
     };
 
     final progressColor = switch (state) {
-      BudgetState.over => AppTheme.error,
-      BudgetState.nearLimit => AppTheme.warning,
+      BudgetState.over => colors.danger,
+      BudgetState.nearLimit => colors.warning,
       BudgetState.onTrack || BudgetState.noBudget => category.color,
     };
 
@@ -52,18 +53,18 @@ class CategoryBudgetCard extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(3.5.w),
         decoration: BoxDecoration(
-          color: AppTheme.surfaceLight,
-          borderRadius: BorderRadius.circular(16),
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isOver
-                ? AppTheme.error.withAlpha(60)
-                : AppTheme.outlineLight,
+                ? colors.danger.withValues(alpha: 0.45)
+                : colors.outlineMuted,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withAlpha(8),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+              color: colors.shadow.withValues(alpha: 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
@@ -76,7 +77,7 @@ class CategoryBudgetCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: category.color.withAlpha(20),
+                    color: category.color.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
@@ -95,7 +96,7 @@ class CategoryBudgetCard extends StatelessWidget {
                         style: AppFonts.ibmPlexSans(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1A1A1A),
+                          color: colors.textPrimary,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -135,9 +136,8 @@ class CategoryBudgetCard extends StatelessWidget {
                           style: AppFonts.ibmPlexSans(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: isOver
-                                ? AppTheme.error
-                                : const Color(0xFF1A1A1A),
+                            color: isOver ? colors.danger : colors.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         if (status.hasBudget)
@@ -145,8 +145,11 @@ class CategoryBudgetCard extends StatelessWidget {
                             ' / ${compactMoney(money, status.limit)}',
                             style: AppFonts.ibmPlexSans(
                               fontSize: 12,
-                              color: _neutral,
+                              color: colors.textTertiary,
                               fontWeight: FontWeight.w400,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                       ],
@@ -162,9 +165,7 @@ class CategoryBudgetCard extends StatelessWidget {
                       },
                       style: AppFonts.ibmPlexSans(
                         fontSize: 11,
-                        color: isOver
-                            ? AppTheme.error
-                            : const Color(0xFF777777),
+                        color: isOver ? colors.danger : colors.textSecondary,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -174,7 +175,7 @@ class CategoryBudgetCard extends StatelessWidget {
                 Icon(
                   Icons.edit_rounded,
                   size: 16,
-                  color: AppTheme.primary.withAlpha(150),
+                  color: colors.brand.withValues(alpha: 0.7),
                 ),
               ],
             ),
@@ -188,11 +189,18 @@ class CategoryBudgetCard extends StatelessWidget {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: status.progress,
-                      backgroundColor: progressColor.withAlpha(20),
-                      valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-                      minHeight: 7,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: status.progress),
+                      duration: motion.long,
+                      curve: AppMotion.standard,
+                      builder: (_, value, _) => LinearProgressIndicator(
+                        value: value,
+                        backgroundColor: colors.outlineMuted,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          progressColor,
+                        ),
+                        minHeight: 7,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -200,7 +208,7 @@ class CategoryBudgetCard extends StatelessWidget {
                     '${status.percentUsed}% of budget used',
                     style: AppFonts.ibmPlexSans(
                       fontSize: 10,
-                      color: const Color(0xFFAAAAAA),
+                      color: colors.textTertiary,
                     ),
                   ),
                 ],
@@ -212,7 +220,7 @@ class CategoryBudgetCard extends StatelessWidget {
                   'Tap to set a monthly limit',
                   style: AppFonts.ibmPlexSans(
                     fontSize: 10,
-                    color: const Color(0xFFAAAAAA),
+                    color: colors.textTertiary,
                   ),
                 ),
               ),

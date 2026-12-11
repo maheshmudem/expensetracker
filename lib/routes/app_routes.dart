@@ -1,16 +1,24 @@
 import 'package:expensetracker/presentation/accounts_screen/accounts_screen.dart';
 import 'package:expensetracker/presentation/add_expense_screen/add_expense_screen.dart';
+import 'package:expensetracker/presentation/appearance_settings_screen/appearance_settings_screen.dart';
 import 'package:expensetracker/presentation/backup_screen/backup_screen.dart';
 import 'package:expensetracker/presentation/budget_screen/budget_screen.dart';
 import 'package:expensetracker/presentation/categories_screen/categories_screen.dart';
+import 'package:expensetracker/presentation/goals_screen/goal_detail_screen.dart';
+import 'package:expensetracker/presentation/goals_screen/goals_screen.dart';
 import 'package:expensetracker/presentation/home_screen/home_screen.dart';
 import 'package:expensetracker/presentation/lock_screen/lock_screen.dart';
 import 'package:expensetracker/presentation/login_screen/login_screen.dart';
+import 'package:expensetracker/presentation/notification_settings_screen/notification_settings_screen.dart';
 import 'package:expensetracker/presentation/onboarding_screen/onboarding_screen.dart';
 import 'package:expensetracker/presentation/profile_screen/profile_screen.dart';
+import 'package:expensetracker/presentation/recurring_screen/recurring_screen.dart';
 import 'package:expensetracker/presentation/reports_screen/reports_screen.dart';
+import 'package:expensetracker/presentation/security_settings_screen/security_settings_screen.dart';
 import 'package:expensetracker/presentation/splash_screen/splash_screen.dart';
 import 'package:expensetracker/presentation/startup_error_screen/startup_error_screen.dart';
+import 'package:expensetracker/presentation/tags_screen/tags_screen.dart';
+import 'package:expensetracker/presentation/templates_screen/templates_screen.dart';
 import 'package:expensetracker/presentation/transactions_screen/transactions_screen.dart';
 import 'package:expensetracker/routes/app_gate.dart';
 import 'package:expensetracker/widget/app_scaffold.dart';
@@ -67,6 +75,33 @@ abstract final class AppRoutes {
 
   /// Backup, restore and export.
   static const String backupScreen = '/backup';
+
+  /// Recurring transactions and subscriptions.
+  static const String recurringScreen = '/recurring';
+
+  /// Savings goals.
+  static const String goalsScreen = '/goals';
+
+  /// One goal; use [goalDetail] to build the location.
+  static const String goalDetailScreen = '/goals/:id';
+
+  /// Tag management.
+  static const String tagsScreen = '/tags';
+
+  /// Favourite templates.
+  static const String templatesScreen = '/templates';
+
+  /// App lock, PIN, biometrics, privacy.
+  static const String securitySettingsScreen = '/settings/security';
+
+  /// Theme and Quick Ball.
+  static const String appearanceSettingsScreen = '/settings/appearance';
+
+  /// Reminders and alerts.
+  static const String notificationSettingsScreen = '/settings/notifications';
+
+  /// Location of the detail page of goal [id].
+  static String goalDetail(String id) => '/goals/$id';
 
   /// Location of the edit form for transaction [id].
   static String editTransaction(String id) => '/transactions/edit/$id';
@@ -193,11 +228,80 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.backupScreen,
         builder: (context, state) => const BackupScreen(),
       ),
+      GoRoute(
+        path: AppRoutes.recurringScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const RecurringScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.goalsScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const GoalsScreen()),
+        routes: [
+          GoRoute(
+            path: ':id',
+            pageBuilder: (context, state) => _fadeThrough(
+              state,
+              GoalDetailScreen(goalId: state.pathParameters['id']!),
+            ),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: AppRoutes.tagsScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const TagsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.templatesScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const TemplatesScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.securitySettingsScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const SecuritySettingsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.appearanceSettingsScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const AppearanceSettingsScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.notificationSettingsScreen,
+        pageBuilder: (context, state) =>
+            _fadeThrough(state, const NotificationSettingsScreen()),
+      ),
     ],
   );
   ref.onDispose(router.dispose);
   return router;
 });
+
+/// Material "fade through": the new page fades in while scaling up slightly.
+/// Collapses to an instant switch when the system asks for reduced motion.
+CustomTransitionPage<void> _fadeThrough(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 300),
+    reverseTransitionDuration: const Duration(milliseconds: 250),
+    transitionsBuilder: (context, animation, secondary, child) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.3, 1, curve: Curves.easeOutCubic),
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
 
 CustomTransitionPage<void> _fade(
   GoRouterState state,

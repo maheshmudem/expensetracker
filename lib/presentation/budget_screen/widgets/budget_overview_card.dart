@@ -1,12 +1,15 @@
 import 'package:expensetracker/core/money/money_formatter.dart';
 import 'package:expensetracker/features/budgets/domain/budget.dart';
 import 'package:expensetracker/presentation/budget_screen/widgets/budget_format.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
+import 'package:expensetracker/widget/animated_money.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
-/// Green gradient card with the month's total limit, progress and counts.
+/// Green gradient card with the month's total limit, animated progress and
+/// counts.
 class BudgetOverviewCard extends StatelessWidget {
   /// Creates the card for [summary].
   const BudgetOverviewCard({
@@ -26,34 +29,37 @@ class BudgetOverviewCard extends StatelessWidget {
   final MoneyFormatter money;
 
   /// Colour of the overall bar, using the same 80% rule as the categories.
-  Color get _barColor {
+  Color _barColor(AppColors colors) {
     final limit = summary.totalLimitMinor;
     final spent = summary.budgetedSpentMinor;
-    if (limit <= 0) return Colors.white;
-    if (spent > limit) return Colors.redAccent;
-    if (spent * 100 >= limit * CategoryBudgetStatus.nearLimitPercent) {
-      return Colors.orangeAccent;
+    if (limit <= 0) return colors.onBrand;
+    if (spent > limit) {
+      return Color.lerp(colors.danger, colors.onBrand, 0.35)!;
     }
-    return Colors.white;
+    if (spent * 100 >= limit * CategoryBudgetStatus.nearLimitPercent) {
+      return Color.lerp(colors.warning, colors.onBrand, 0.35)!;
+    }
+    return colors.onBrand;
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
+    final mutedOnBrand = colors.onBrand.withValues(alpha: 0.78);
+    final hairlineOnBrand = colors.onBrand.withValues(alpha: 0.22);
+
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(4.w),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primary, Color(0xFF2E7D32)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
+        gradient: colors.heroGradient,
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primary.withAlpha(60),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: colors.shadow,
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -68,7 +74,7 @@ class BudgetOverviewCard extends StatelessWidget {
                   'Monthly Budget · $monthLabel',
                   overflow: TextOverflow.ellipsis,
                   style: AppFonts.ibmPlexSans(
-                    color: Colors.white70,
+                    color: mutedOnBrand,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -81,13 +87,13 @@ class BudgetOverviewCard extends StatelessWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(30),
+                  color: colors.onBrand.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   '${(summary.progress * 100).toStringAsFixed(0)}% used',
                   style: AppFonts.ibmPlexSans(
-                    color: Colors.white,
+                    color: colors.onBrand,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -96,13 +102,16 @@ class BudgetOverviewCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: 0.8.h),
-          Text(
-            compactMoney(money, summary.totalLimitMinor),
-            key: const Key('budget_total_limit'),
+          AnimatedMoney(
+            minor: summary.totalLimitMinor,
+            formatter: money,
+            format: compactMoney,
+            textKey: const Key('budget_total_limit'),
             style: AppFonts.ibmPlexSans(
-              color: Colors.white,
+              color: colors.onBrand,
               fontSize: 32,
               fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
               letterSpacing: -0.5,
             ),
           ),
@@ -111,11 +120,16 @@ class BudgetOverviewCard extends StatelessWidget {
           // Progress bar
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: summary.progress,
-              backgroundColor: Colors.white.withAlpha(40),
-              valueColor: AlwaysStoppedAnimation<Color>(_barColor),
-              minHeight: 8,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: summary.progress),
+              duration: motion.long,
+              curve: AppMotion.standard,
+              builder: (_, value, _) => LinearProgressIndicator(
+                value: value,
+                backgroundColor: colors.onBrand.withValues(alpha: 0.2),
+                valueColor: AlwaysStoppedAnimation<Color>(_barColor(colors)),
+                minHeight: 8,
+              ),
             ),
           ),
           SizedBox(height: 1.5.h),
@@ -124,32 +138,27 @@ class BudgetOverviewCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _statItem(
+                child: _statAmount(
+                  colors,
                   'Spent',
-                  compactMoney(money, summary.budgetedSpentMinor),
+                  summary.budgetedSpentMinor,
                   valueKey: const Key('budget_total_spent'),
                 ),
               ),
-              Container(
-                width: 1,
-                height: 30,
-                color: Colors.white.withAlpha(40),
-              ),
+              Container(width: 1, height: 30, color: hairlineOnBrand),
               Expanded(
-                child: _statItem(
+                child: _statAmount(
+                  colors,
                   'Remaining',
-                  compactMoney(money, summary.remainingMinor),
+                  summary.remainingMinor,
                   valueKey: const Key('budget_total_remaining'),
                   center: true,
                 ),
               ),
-              Container(
-                width: 1,
-                height: 30,
-                color: Colors.white.withAlpha(40),
-              ),
+              Container(width: 1, height: 30, color: hairlineOnBrand),
               Expanded(
-                child: _statItem(
+                child: _statText(
+                  colors,
                   'Categories',
                   '${summary.okCount} OK',
                   valueKey: const Key('budget_ok_count'),
@@ -163,10 +172,59 @@ class BudgetOverviewCard extends StatelessWidget {
     );
   }
 
-  Widget _statItem(
+  Widget _statAmount(
+    AppColors colors,
+    String label,
+    int minor, {
+    required Key valueKey,
+    bool center = false,
+  }) {
+    return _statFrame(
+      colors,
+      label,
+      center: center,
+      value: AnimatedMoney(
+        minor: minor,
+        formatter: money,
+        format: compactMoney,
+        textKey: valueKey,
+        style: AppFonts.ibmPlexSans(
+          color: colors.onBrand,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  Widget _statText(
+    AppColors colors,
     String label,
     String value, {
     required Key valueKey,
+    bool right = false,
+  }) {
+    return _statFrame(
+      colors,
+      label,
+      right: right,
+      value: Text(
+        value,
+        key: valueKey,
+        style: AppFonts.ibmPlexSans(
+          color: colors.onBrand,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _statFrame(
+    AppColors colors,
+    String label, {
+    required Widget value,
     bool center = false,
     bool right = false,
   }) {
@@ -185,24 +243,13 @@ class BudgetOverviewCard extends StatelessWidget {
           Text(
             label,
             style: AppFonts.ibmPlexSans(
-              color: Colors.white70,
+              color: colors.onBrand.withValues(alpha: 0.78),
               fontSize: 11,
               fontWeight: FontWeight.w400,
             ),
           ),
           const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              key: valueKey,
-              style: AppFonts.ibmPlexSans(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          FittedBox(fit: BoxFit.scaleDown, child: value),
         ],
       ),
     );

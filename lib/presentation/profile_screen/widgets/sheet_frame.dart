@@ -1,10 +1,10 @@
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
-/// The white, rounded container every bottom sheet of the settings screens
-/// uses: drag handle, title, then [children]. Scrolls when the keyboard or a
-/// long form leaves too little room.
+/// The rounded container every bottom sheet of the settings screens uses:
+/// drag handle, title, then [children]. Scrolls when the keyboard or a long
+/// form leaves too little room.
 class SheetFrame extends StatelessWidget {
   /// Creates the frame.
   const SheetFrame({required this.title, required this.children, super.key});
@@ -17,18 +17,18 @@ class SheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final media = MediaQuery.of(context);
     return Container(
       constraints: BoxConstraints(
         maxHeight: media.size.height - media.padding.top - 24,
       ),
-      decoration: const BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(24, 20, 24, media.viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(24, 16, 24, media.viewInsets.bottom + 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -38,18 +38,18 @@ class SheetFrame extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppTheme.outlineLight,
+                  color: colors.outline,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Text(
               title,
               style: AppFonts.ibmPlexSans(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
+                color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 20),
@@ -83,25 +83,27 @@ class SheetPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
         onPressed: busy ? null : onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppTheme.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: colors.brandStrong,
+          foregroundColor: colors.onBrand,
+          elevation: 0,
           padding: const EdgeInsets.symmetric(vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
         child: busy
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: colors.onBrand,
                 ),
               )
             : Text(
@@ -116,7 +118,7 @@ class SheetPrimaryButton extends StatelessWidget {
   }
 }
 
-/// Red error line inside a sheet; takes no space when [message] is `null`.
+/// Danger error line inside a sheet; takes no space when [message] is `null`.
 class SheetError extends StatelessWidget {
   /// Creates the error line.
   const SheetError(this.message, {super.key});
@@ -135,7 +137,7 @@ class SheetError extends StatelessWidget {
         style: AppFonts.ibmPlexSans(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: AppTheme.error,
+          color: context.colors.danger,
         ),
       ),
     );
@@ -160,7 +162,7 @@ class SheetLabel extends StatelessWidget {
           fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.8,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          color: context.colors.textSecondary,
         ),
       ),
     );

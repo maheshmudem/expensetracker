@@ -1,5 +1,5 @@
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 /// A rounded chip of the history filter bar.
@@ -33,17 +33,15 @@ class FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final foreground = selected
-        ? Colors.white
-        : theme.colorScheme.onSurfaceVariant;
+    final colors = context.colors;
+    final foreground = selected ? colors.onBrand : colors.textSecondary;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
-        color: selected ? AppTheme.primary : AppTheme.surfaceLight,
+        color: selected ? colors.brandStrong : colors.surface,
         shape: StadiumBorder(
           side: BorderSide(
-            color: selected ? AppTheme.primary : AppTheme.outlineLight,
+            color: selected ? colors.brandStrong : colors.outline,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -125,15 +123,15 @@ Future<FilterSheetOption<T>?> showFilterSheet<T>(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (sheetContext) {
-      final theme = Theme.of(sheetContext);
+      final colors = sheetContext.colors;
       return ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(sheetContext).size.height * 0.7,
         ),
         child: Container(
-          decoration: const BoxDecoration(
-            color: AppTheme.surfaceLight,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: SafeArea(
             top: false,
@@ -147,7 +145,7 @@ Future<FilterSheetOption<T>?> showFilterSheet<T>(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppTheme.outlineLight,
+                      color: colors.outline,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -159,7 +157,7 @@ Future<FilterSheetOption<T>?> showFilterSheet<T>(
                     style: AppFonts.ibmPlexSans(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.onSurface,
+                      color: colors.textPrimary,
                     ),
                   ),
                 ),
@@ -179,13 +177,13 @@ Future<FilterSheetOption<T>?> showFilterSheet<T>(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0.6,
-                              color: theme.colorScheme.onSurfaceVariant,
+                              color: colors.textSecondary,
                             ),
                           ),
                         );
                       }
                       final isSelected = option.value == selected;
-                      final color = option.color ?? AppTheme.primary;
+                      final color = option.color ?? colors.brand;
                       return InkWell(
                         onTap: () => Navigator.of(sheetContext).pop(option),
                         child: Padding(
@@ -200,7 +198,7 @@ Future<FilterSheetOption<T>?> showFilterSheet<T>(
                                   width: 36,
                                   height: 36,
                                   decoration: BoxDecoration(
-                                    color: color.withAlpha(31),
+                                    color: color.withValues(alpha: 0.14),
                                     shape: BoxShape.circle,
                                   ),
                                   child: Icon(
@@ -222,16 +220,16 @@ Future<FilterSheetOption<T>?> showFilterSheet<T>(
                                         ? FontWeight.w600
                                         : FontWeight.w400,
                                     color: isSelected
-                                        ? AppTheme.primary
-                                        : theme.colorScheme.onSurface,
+                                        ? colors.brand
+                                        : colors.textPrimary,
                                   ),
                                 ),
                               ),
                               if (isSelected)
-                                const Icon(
+                                Icon(
                                   Icons.check_rounded,
                                   size: 20,
-                                  color: AppTheme.primary,
+                                  color: colors.brand,
                                 ),
                             ],
                           ),

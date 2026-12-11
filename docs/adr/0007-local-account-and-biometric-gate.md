@@ -1,6 +1,6 @@
 # 0007. Local account and biometric gate
 
-- Status: Accepted
+- Status: Accepted, amended by [0012](0012-app-lock-pin.md) (app lock independent of biometrics, optional PIN)
 - Date: 2026-11-29
 
 ## Context

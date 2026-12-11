@@ -1,18 +1,32 @@
 import 'package:clock/clock.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:expensetracker/core/database/app_database.dart';
 import 'package:expensetracker/core/time/local_date.dart';
 import 'package:expensetracker/features/budgets/data/drift_budget_repository.dart';
+import 'package:expensetracker/features/budgets/domain/budget.dart';
+import 'package:expensetracker/features/categories/domain/category.dart';
+import 'package:expensetracker/features/goals/data/drift_goal_repository.dart';
+import 'package:expensetracker/features/recurring/data/drift_recurring_repository.dart';
+import 'package:expensetracker/features/reminders/application/reminder_providers.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
 import 'package:expensetracker/presentation/add_expense_screen/add_expense_screen.dart';
+import 'package:expensetracker/presentation/backup_screen/backup_screen.dart';
 import 'package:expensetracker/presentation/budget_screen/budget_screen.dart';
+import 'package:expensetracker/presentation/goals_screen/goals_screen.dart';
 import 'package:expensetracker/presentation/home_screen/home_screen.dart';
 import 'package:expensetracker/presentation/home_screen/widgets/budget_progress_widget.dart';
+import 'package:expensetracker/presentation/recurring_screen/recurring_screen.dart';
+import 'package:expensetracker/presentation/reports_screen/reports_screen.dart';
 import 'package:expensetracker/presentation/transactions_screen/transactions_screen.dart';
+import 'package:expensetracker/widget/app_navigation.dart';
+import 'package:expensetracker/widget/progress_ring.dart';
 import 'package:expensetracker/widget/transaction_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/feature_builders.dart';
 import '../helpers/pump_app.dart';
 import '../helpers/test_database.dart';
 
@@ -86,7 +100,7 @@ void main() {
       tester,
       () => tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(AppNavigation),
           matching: find.text('Home'),
         ),
       ),
@@ -301,6 +315,332 @@ void main() {
       reason: 'on track',
     );
     expect(find.text("You're within all budgets"), findsNothing);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('privacy eye toggle hides and restores amounts with haptic', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    final haptics = FakeHaptics();
+    await seed(db, [
+      income(100000, at: DateTime(2026, 7, 1, 9), merchant: 'Acme Corp'),
+      expense(7342, merchant: 'Whole Foods'),
+    ]);
+    await pumpApp(tester, db, haptics: haptics);
+
+    expect(balanceText(tester), r'$926.58');
+    expect(find.byTooltip('Hide amounts'), findsOneWidget);
+
+    await act(
+      tester,
+      () => tester.tap(find.byKey(const Key('home_privacy_toggle'))),
+    );
+    expect(balanceText(tester), r'$••••');
+    expect(find.byTooltip('Show amounts'), findsOneWidget);
+    expect(haptics.calls, contains('selection'));
+
+    await act(
+      tester,
+      () => tester.tap(find.byKey(const Key('home_privacy_toggle'))),
+    );
+    expect(balanceText(tester), r'$926.58');
+    expect(find.byTooltip('Hide amounts'), findsOneWidget);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('bento tiles display real figures and navigate to destinations', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    await seed(db, [
+      expense(3500, merchant: 'Cafe'), // today (2026-07-26)
+      expense(
+        10000,
+        at: DateTime(2026, 7, 15, 12),
+        merchant: 'Market',
+      ), // earlier this month
+    ]);
+    await setBudget(db, 'cat_food', 50000);
+    await withClock(testClock, () async {
+      final goalRepo = DriftGoalRepository(db);
+      final goalId = (await goalRepo.create(
+        goalDraft('Emergency', targetMinor: 100000),
+      )).valueOrNull!;
+      await goalRepo.addContribution(
+        goalId,
+        amountMinor: 25000,
+        localDate: '2026-07-20',
+      );
+    });
+    await pumpApp(tester, db);
+
+    final todayTile = find.byKey(const Key('bento_today'));
+    final monthTile = find.byKey(const Key('bento_month'));
+    final budgetTile = find.byKey(const Key('bento_budget'));
+    final goalsTile = find.byKey(const Key('bento_goals'));
+
+    expect(
+      find.descendant(of: todayTile, matching: find.text(r'$35.00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: monthTile, matching: find.text(r'$135.00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: budgetTile, matching: find.text(r'$365.00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: goalsTile, matching: find.text(r'$250.00')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: goalsTile, matching: find.byType(ProgressRing)),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(goalsTile);
+    await tester.pump();
+    await act(tester, () => tester.tap(goalsTile));
+    expect(find.byType(GoalsScreen), findsOneWidget);
+
+    await act(tester, () => tester.tap(find.byTooltip('Back')));
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    await tester.ensureVisible(todayTile);
+    await tester.pump();
+    await act(tester, () => tester.tap(todayTile));
+    expect(find.byType(TransactionsScreen), findsOneWidget);
+
+    await act(tester, () => tester.tap(find.byTooltip('Back')));
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    await tester.ensureVisible(monthTile);
+    await tester.pump();
+    await act(tester, () => tester.tap(monthTile));
+    expect(find.byType(ReportsScreen), findsOneWidget);
+
+    await act(
+      tester,
+      () => tester.tap(
+        find.descendant(
+          of: find.byType(AppNavigation),
+          matching: find.text('Home'),
+        ),
+      ),
+    );
+    await tester.ensureVisible(budgetTile);
+    await tester.pump();
+    await act(tester, () => tester.tap(budgetTile));
+    expect(find.byType(BudgetScreen), findsOneWidget);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets(
+    'insights carousel renders monthly insights and masks in privacy',
+    (tester) async {
+      final db = await signedInDatabase();
+      await seed(db, [
+        expense(15000, merchant: 'Electronics Store'),
+        expense(2000, at: DateTime(2026, 7, 10, 11), merchant: 'Bakery'),
+      ]);
+      await setBudget(db, 'cat_food', 50000);
+      await pumpApp(tester, db);
+
+      final carousel = find.byKey(const Key('home_insights_carousel'));
+      expect(carousel, findsOneWidget);
+      expect(
+        find.descendant(
+          of: carousel,
+          matching: find.text('On track for your budget'),
+        ),
+        findsOneWidget,
+      );
+
+      // Privacy toggle masks monetary figures inside insights as well.
+      await act(
+        tester,
+        () => tester.tap(find.byKey(const Key('home_privacy_toggle'))),
+      );
+      expect(
+        find.descendant(of: carousel, matching: find.textContaining(r'$••••')),
+        findsOneWidget,
+      );
+
+      await disposeApp(tester, db);
+    },
+  );
+
+  testWidgets('upcoming bills strip renders due rules and opens recurring', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    await withClock(testClock, () async {
+      final repo = DriftRecurringRepository(db);
+      final r1 = await repo.create(
+        recurringExpense(
+          1599,
+          startDate: '2026-07-27',
+          merchant: 'Netflix',
+          categoryId: 'cat_entertainment',
+        ),
+      );
+      expect(r1.isOk, isTrue);
+      final r2 = await repo.create(
+        recurringExpense(
+          6500,
+          startDate: '2026-07-29',
+          merchant: 'Gym Membership',
+          categoryId: 'cat_health',
+        ),
+      );
+      expect(r2.isOk, isTrue);
+    });
+    await pumpApp(tester, db);
+
+    final bills = find.byKey(const Key('home_upcoming_bills'));
+    expect(bills, findsOneWidget);
+    expect(find.text('Upcoming bills'), findsOneWidget);
+    expect(
+      find.descendant(of: bills, matching: find.text('Netflix')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: bills, matching: find.text('Tomorrow')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: bills, matching: find.text(r'$15.99')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: bills, matching: find.text('Gym Membership')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: bills, matching: find.text('Jul 29')),
+      findsOneWidget,
+    );
+
+    final seeAll = find.byKey(const Key('upcoming_bills_see_all'));
+    await tester.ensureVisible(seeAll);
+    await tester.pump();
+    await act(tester, () => tester.tap(seeAll));
+    expect(find.byType(RecurringScreen), findsOneWidget);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('backup reminder banner appears when overdue and opens Backup', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    final oldTs =
+        testNow
+            .subtract(const Duration(days: 35))
+            .toUtc()
+            .millisecondsSinceEpoch ~/
+        1000;
+    await db
+        .update(db.appMeta)
+        .write(
+          AppMetaCompanion(createdAt: Value(oldTs), lastBackupAt: Value(oldTs)),
+        );
+    await pumpApp(tester, db);
+
+    final banner = find.byKey(const Key('home_backup_banner'));
+    expect(banner, findsOneWidget);
+    expect(find.text('Time to back up'), findsOneWidget);
+    expect(find.text('Last backup was 35 days ago.'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Back up now'));
+    await tester.pump();
+    await act(tester, () => tester.tap(find.text('Back up now')));
+    expect(find.byType(BackupScreen), findsOneWidget);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('compromised-device SecurityBanner appears and dismisses', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    await pumpApp(
+      tester,
+      db,
+      integrity: FakeDeviceIntegrity(compromised: true),
+    );
+
+    final banner = find.byKey(const Key('security_compromised_banner'));
+    expect(banner, findsOneWidget);
+    expect(find.text('Device security notice'), findsOneWidget);
+
+    final dismiss = find.descendant(
+      of: banner,
+      matching: find.byTooltip('Dismiss'),
+    );
+    await tester.ensureVisible(dismiss);
+    await tester.pump();
+    await act(tester, () => tester.tap(dismiss));
+    expect(banner, findsNothing);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('active budget alert banner appears on level-up and dismisses', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    await pumpApp(tester, db);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    );
+    const cat = Category(
+      id: 'cat_food',
+      kind: CategoryKind.expense,
+      name: 'Food & Dining',
+      iconKey: 'restaurant',
+      colorArgb: 0xFFEF6C00,
+      isSystem: true,
+      isArchived: false,
+    );
+    final controller = container.read(budgetAlertControllerProvider.notifier);
+    // Baseline then upward crossing into over budget.
+    controller
+      ..onStatus(_july, [
+        const CategoryBudgetStatus(
+          category: cat,
+          spentMinor: 5000,
+          limitMinor: 10000,
+        ),
+      ])
+      ..onStatus(_july, [
+        const CategoryBudgetStatus(
+          category: cat,
+          spentMinor: 12000,
+          limitMinor: 10000,
+        ),
+      ]);
+    await settle(tester);
+
+    final banner = find.byKey(const Key('home_budget_alert_cat_food'));
+    expect(banner, findsOneWidget);
+    expect(find.text('Food & Dining is over budget'), findsOneWidget);
+
+    final dismiss = find.descendant(
+      of: banner,
+      matching: find.byTooltip('Dismiss'),
+    );
+    await tester.ensureVisible(dismiss);
+    await tester.pump();
+    await act(tester, () => tester.tap(dismiss));
+    expect(banner, findsNothing);
 
     await disposeApp(tester, db);
   });

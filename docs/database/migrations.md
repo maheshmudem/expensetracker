@@ -2,7 +2,7 @@
 
 How to change the database schema without losing anyone's data. The schema itself is described in [schema.md](schema.md).
 
-Current state: schema version **1**. No upgrade step exists yet; `onUpgrade` in `lib/core/database/app_database.dart` only rejects databases from a newer version.
+Current state: schema version **2**. The `if (from < 2)` step in `lib/core/database/app_database.dart` creates the v2 tables and indexes, adds the new columns and copies `biometric_enabled` into `app_lock_enabled`. `test/core/database/migration_test.dart` upgrades a populated v1 database and checks every row survives.
 
 ## What counts as a schema change
 
@@ -88,10 +88,11 @@ Commit the snapshot JSON, the generated files and the code together.
 | Test | File | Protects against |
 |---|---|---|
 | The snapshot for the current schema version exists | `test/core/database/migration_test.dart` | Bumping `schemaVersion` without dumping a snapshot |
-| Schema created by the app matches the v1 snapshot | same | Editing `schema.drift` without a version bump: the freshly created schema no longer matches the frozen one |
+| Schema created by the app matches the current snapshot | same | Editing `schema.drift` without a version bump: the freshly created schema no longer matches the frozen one |
+| Upgrade from v1 keeps every row | same | Losing data in the v1 → v2 step |
 | Schema version constant matches the database | `test/features/backup_service_test.dart` | Forgetting step 8 |
 | Rejects a backup from a newer schema before touching anything | same | Restoring data this build cannot read |
 | Seed, constraints, view and index tests | `test/core/database/schema_test.dart` | Accidentally weakening a constraint, trigger, the view or the main index |
 | Generated code is up to date | CI step in `.github/workflows/ci.yml` | Committing `schema.drift` without the regenerated `*.g.dart` |
 
-Because the schema is still at version 1, no upgrade path has been exercised yet. The first real migration should be reviewed with extra care.
+Version 2 was the first real migration. It only adds tables, nullable or defaulted columns and indexes, so no existing row needed rewriting.

@@ -1,10 +1,9 @@
+import 'package:expensetracker/routes/app_routes.dart';
+import 'package:expensetracker/theme/app_colors.dart';
+import 'package:expensetracker/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
-
-import 'package:expensetracker/routes/app_routes.dart';
 import 'package:go_router/go_router.dart';
-
-// custom_error_widget.dart
 
 class CustomErrorWidget extends StatelessWidget {
   final FlutterErrorDetails? errorDetails;
@@ -14,9 +13,9 @@ class CustomErrorWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return Scaffold(
-      backgroundColor: const Color(0xFFFAFAFA),
+      backgroundColor: colors.background,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -32,49 +31,43 @@ class CustomErrorWidget extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  "Something went wrong",
-                  style: const TextStyle(
+                  'Something went wrong',
+                  style: AppFonts.ibmPlexSans(
                     fontSize: 24,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF262626),
+                    color: colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
-                SizedBox(
-                  child: const Text(
-                    'We encountered an unexpected error while processing your request.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Color(0xFF525252), // neutral-600
-                    ),
+                Text(
+                  'We encountered an unexpected error while processing your request.',
+                  textAlign: TextAlign.center,
+                  style: AppFonts.ibmPlexSans(
+                    fontSize: 16,
+                    color: colors.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 24),
                 ElevatedButton.icon(
                   onPressed: () {
-                    bool canBeBack = context.canPop();
+                    final canBeBack = context.canPop();
                     if (canBeBack) {
                       context.pop();
                     } else {
                       context.go(AppRoutes.initial);
                     }
                   },
-                  icon: const Icon(
-                    Icons.arrow_back,
-                    size: 18,
-                    color: Colors.white,
-                  ),
+                  icon: Icon(Icons.arrow_back, size: 18, color: colors.onBrand),
                   label: const Text('Back'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.primaryColor,
-                    foregroundColor: Colors.white,
+                    backgroundColor: colors.brandStrong,
+                    foregroundColor: colors.onBrand,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 10,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),

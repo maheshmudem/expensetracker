@@ -6,8 +6,10 @@ import 'package:expensetracker/features/reports/application/report_providers.dar
 import 'package:expensetracker/features/reports/domain/reports.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/presentation/reports_screen/widgets/report_card.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
+import 'package:expensetracker/widget/animated_money.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,7 +45,8 @@ class MoneyOverviewWidget extends ConsumerWidget {
                 Expanded(
                   child: _OverviewCard(
                     label: 'Income',
-                    amount: money.format(selected.incomeMinor),
+                    minor: selected.incomeMinor,
+                    money: money,
                     amountKey: const Key('report_income'),
                     isPositive: true,
                     chart: _IncomeChart(months: months, money: money),
@@ -53,7 +56,9 @@ class MoneyOverviewWidget extends ConsumerWidget {
                 Expanded(
                   child: _OverviewCard(
                     label: 'Net Cashflow',
-                    amount: money.formatSigned(selected.netMinor),
+                    minor: selected.netMinor,
+                    money: money,
+                    format: (f, m) => f.formatSigned(m),
                     amountKey: const Key('report_net_cashflow'),
                     isPositive: selected.netMinor >= 0,
                     chart: _CashflowChart(months: months, money: money),
@@ -75,8 +80,9 @@ class _IncomeChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    const color = AppTheme.primary;
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
+    final color = colors.brand;
     final highestMinor = months.map((m) => m.incomeMinor).fold(0, math.max);
     final maxY = highestMinor > 0 ? money.toMajor(highestMinor) * 1.15 : 1.0;
 
@@ -95,7 +101,7 @@ class _IncomeChart extends StatelessWidget {
                     toY: money.toMajor(math.max(months[i].incomeMinor, 0)),
                     color: i == months.length - 1
                         ? color
-                        : color.withAlpha(102),
+                        : color.withValues(alpha: 0.4),
                     width: 12,
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(4),
@@ -125,7 +131,7 @@ class _IncomeChart extends StatelessWidget {
                       months[index].month.shortLabel,
                       style: AppFonts.ibmPlexSans(
                         fontSize: 9,
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: colors.textSecondary,
                       ),
                     ),
                   );
@@ -135,12 +141,14 @@ class _IncomeChart extends StatelessWidget {
           ),
           barTouchData: BarTouchData(enabled: false),
         ),
+        swapAnimationDuration: motion.long,
+        swapAnimationCurve: AppMotion.standard,
       ),
     );
   }
 }
 
-/// Net cashflow line over the months; values below zero are drawn in red.
+/// Net cashflow line over the months; values below zero are drawn in danger.
 class _CashflowChart extends StatelessWidget {
   const _CashflowChart({required this.months, required this.money});
 
@@ -149,6 +157,8 @@ class _CashflowChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
     final spots = [
       for (var i = 0; i < months.length; i++)
         FlSpot(i.toDouble(), money.toMajor(months[i].netMinor)),
@@ -176,15 +186,15 @@ class _CashflowChart extends StatelessWidget {
               isCurved: true,
               curveSmoothness: 0.3,
               preventCurveOverShooting: true,
-              color: AppTheme.success,
+              color: colors.success,
               barWidth: 2,
               dotData: const FlDotData(show: false),
               belowBarData: BarAreaData(
                 show: true,
                 gradient: LinearGradient(
                   colors: [
-                    AppTheme.success.withAlpha(38),
-                    AppTheme.success.withAlpha(0),
+                    colors.success.withValues(alpha: 0.16),
+                    colors.success.withValues(alpha: 0),
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -197,12 +207,14 @@ class _CashflowChart extends StatelessWidget {
                 spots: [for (final s in spots) FlSpot(s.x, math.min(s.y, 0))],
                 isCurved: true,
                 preventCurveOverShooting: true,
-                color: AppTheme.error,
+                color: colors.danger,
                 barWidth: 2,
                 dotData: const FlDotData(show: false),
               ),
           ],
         ),
+        duration: motion.long,
+        curve: AppMotion.standard,
       ),
     );
   }
@@ -211,21 +223,25 @@ class _CashflowChart extends StatelessWidget {
 class _OverviewCard extends StatelessWidget {
   const _OverviewCard({
     required this.label,
-    required this.amount,
+    required this.minor,
+    required this.money,
     required this.amountKey,
     required this.isPositive,
     required this.chart,
+    this.format,
   });
 
   final String label;
-  final String amount;
+  final int minor;
+  final MoneyFormatter money;
+  final MoneyFormat? format;
   final Key amountKey;
   final bool isPositive;
   final Widget chart;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return ReportCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -236,22 +252,22 @@ class _OverviewCard extends StatelessWidget {
             style: AppFonts.ibmPlexSans(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSecondary,
             ),
           ),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              amount,
-              key: amountKey,
+            child: AnimatedMoney(
+              minor: minor,
+              formatter: money,
+              format: format,
+              textKey: amountKey,
               style: AppFonts.ibmPlexSans(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: isPositive
-                    ? theme.colorScheme.onSurface
-                    : AppTheme.error,
+                color: isPositive ? colors.textPrimary : colors.danger,
                 fontFeatures: const [FontFeature.tabularFigures()],
                 letterSpacing: -0.3,
               ),

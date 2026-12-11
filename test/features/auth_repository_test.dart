@@ -291,5 +291,138 @@ void main() {
       expect(user.displayName, 'Sam Lee');
       expect(user.email, 'sam@example.com');
     });
+
+    test('setPin validates PIN, checks password and stores a hash', () async {
+      await register();
+      expect(await auth.hasPin(), isFalse);
+      expect(await auth.watchHasPin().first, isFalse);
+
+      final weak = await auth.setPin(currentPassword: _password, pin: '1234');
+      expect(
+        weak.failureOrNull,
+        isA<ValidationFailure>().having((f) => f.field, 'field', 'pin'),
+      );
+      expect(await auth.hasPin(), isFalse);
+
+      final wrongPassword = await auth.setPin(
+        currentPassword: 'wrong password',
+        pin: '4829',
+      );
+      expect(
+        wrongPassword.failureOrNull,
+        authFailure(AuthFailureReason.invalidCredentials),
+      );
+      expect(await auth.hasPin(), isFalse);
+
+      final ok = await auth.setPin(currentPassword: _password, pin: '4829');
+      expect(ok.isOk, isTrue, reason: '${ok.failureOrNull}');
+      expect(await auth.hasPin(), isTrue);
+      expect(await auth.watchHasPin().first, isTrue);
+
+      final row = await db.select(db.userAccount).getSingle();
+      expect(row.pinHash, isNotNull);
+      expect(row.pinHash, startsWith('argon2id'));
+      expect(row.pinHash, isNot(contains('4829')));
+      expect(row.failedAttempts, 0);
+    });
+
+    test(
+      'verifyPin accepts matching PIN and rejects wrong or unset PIN',
+      () async {
+        await register();
+        final unset = await auth.verifyPin('4829');
+        expect(
+          unset.failureOrNull,
+          authFailure(AuthFailureReason.invalidCredentials),
+        );
+
+        await auth.setPin(currentPassword: _password, pin: '482916');
+        expect((await auth.verifyPin('482916')).isOk, isTrue);
+
+        final wrong = await auth.verifyPin('482915');
+        expect(
+          wrong.failureOrNull,
+          authFailure(AuthFailureReason.invalidCredentials),
+        );
+      },
+    );
+
+    test('PIN and password failures share one lockout counter', () async {
+      await register();
+      await auth.setPin(currentPassword: _password, pin: '4829');
+
+      await withClock(testClock, () async {
+        for (var i = 0; i < 3; i++) {
+          expect((await auth.verifyPassword('wrong password')).isOk, isFalse);
+        }
+        for (var i = 0; i < 2; i++) {
+          expect((await auth.verifyPin('9991')).isOk, isFalse);
+        }
+
+        // Fifth failure triggers lockout for both PIN and password.
+        final lockedPin = await auth.verifyPin('4829');
+        expect(
+          lockedPin.failureOrNull,
+          authFailure(AuthFailureReason.lockedOut),
+        );
+        final lockedPassword = await auth.verifyPassword(_password);
+        expect(
+          lockedPassword.failureOrNull,
+          authFailure(AuthFailureReason.lockedOut),
+        );
+      });
+
+      // 31 seconds later lockout expires and a valid PIN resets attempts.
+      await withClock(
+        Clock.fixed(testNow.add(const Duration(seconds: 31))),
+        () async {
+          expect((await auth.verifyPin('4829')).isOk, isTrue);
+          final row = await db.select(db.userAccount).getSingle();
+          expect(row.failedAttempts, 0);
+          expect(row.lockoutUntil, isNull);
+        },
+      );
+    });
+
+    test('removePin clears PIN while password keeps working', () async {
+      await register();
+      await auth.setPin(currentPassword: _password, pin: '4829');
+      expect(await auth.hasPin(), isTrue);
+
+      final removed = await auth.removePin();
+      expect(removed.isOk, isTrue);
+      expect(await auth.hasPin(), isFalse);
+      expect(await auth.watchHasPin().first, isFalse);
+      expect((await auth.verifyPin('4829')).isOk, isFalse);
+      expect((await auth.verifyPassword(_password)).isOk, isTrue);
+    });
+
+    test('changePassword preserves an existing PIN', () async {
+      await register();
+      await auth.setPin(currentPassword: _password, pin: '2580');
+
+      final changed = await auth.changePassword(
+        currentPassword: _password,
+        newPassword: 'brand new password',
+      );
+      expect(changed.isOk, isTrue);
+      expect(await auth.hasPin(), isTrue);
+      expect((await auth.verifyPin('2580')).isOk, isTrue);
+    });
+
+    test('successful verifyPin upgrades a weak PIN hash', () async {
+      await register();
+      await auth.setPin(currentPassword: _password, pin: '4829');
+      final before = (await db.select(db.userAccount).getSingle()).pinHash!;
+
+      final stronger = DriftAuthRepository(
+        db,
+        const PasswordHasher(memoryKb: 128, iterations: 1),
+      );
+      expect((await stronger.verifyPin('4829')).isOk, isTrue);
+      final after = (await db.select(db.userAccount).getSingle()).pinHash!;
+      expect(after, isNot(before));
+      expect(after, contains('m=128'));
+    });
   });
 }

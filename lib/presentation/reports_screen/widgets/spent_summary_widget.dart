@@ -7,8 +7,10 @@ import 'package:expensetracker/features/reports/application/report_providers.dar
 import 'package:expensetracker/features/reports/domain/reports.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/presentation/reports_screen/widgets/report_card.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
+import 'package:expensetracker/widget/animated_money.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,9 +95,10 @@ class _SpentSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    const primary = AppTheme.primary;
-    const secondary = AppTheme.primaryContainer;
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
+    final primary = colors.brand;
+    final secondary = colors.brandContainer;
 
     final highestMinor = [
       ...spend.current,
@@ -117,7 +120,7 @@ class _SpentSummaryCard extends StatelessWidget {
                 style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 ),
               ),
               Text(
@@ -126,23 +129,24 @@ class _SpentSummaryCard extends StatelessWidget {
                 style: AppFonts.ibmPlexSans(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          // Large total
+          // Large animated total
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              money.format(spend.currentTotal),
-              key: const Key('report_spent_total'),
+            child: AnimatedMoney(
+              minor: spend.currentTotal,
+              formatter: money,
+              textKey: const Key('report_spent_total'),
               style: AppFonts.ibmPlexSans(
                 fontSize: 32,
                 fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
+                color: colors.textPrimary,
                 fontFeatures: const [FontFeature.tabularFigures()],
                 letterSpacing: -0.5,
               ),
@@ -159,10 +163,10 @@ class _SpentSummaryCard extends StatelessWidget {
                 gridData: FlGridData(
                   drawVerticalLine: false,
                   horizontalInterval: maxY / 5,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: AppTheme.outlineVariantLight,
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: colors.chartGrid,
                     strokeWidth: 1,
-                    dashArray: [4, 4],
+                    dashArray: const [4, 4],
                   ),
                 ),
                 borderData: FlBorderData(show: false),
@@ -182,7 +186,7 @@ class _SpentSummaryCard extends StatelessWidget {
                           _weekLabels[index],
                           style: AppFonts.ibmPlexSans(
                             fontSize: 11,
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: colors.textSecondary,
                           ),
                         );
                       },
@@ -191,7 +195,7 @@ class _SpentSummaryCard extends StatelessWidget {
                 ),
                 barTouchData: BarTouchData(
                   touchTooltipData: BarTouchTooltipData(
-                    tooltipBgColor: theme.colorScheme.inverseSurface,
+                    tooltipBgColor: colors.textPrimary,
                     tooltipRoundedRadius: 8,
                     getTooltipItem: (group, groupIndex, rod, rodIndex) {
                       final weeks = rodIndex == 0
@@ -200,7 +204,7 @@ class _SpentSummaryCard extends StatelessWidget {
                       return BarTooltipItem(
                         money.formatWhole(weeks[groupIndex]),
                         TextStyle(
-                          color: theme.colorScheme.onInverseSurface,
+                          color: colors.surface,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           fontFamily: AppFonts.ibmPlexSans().fontFamily,
@@ -210,6 +214,8 @@ class _SpentSummaryCard extends StatelessWidget {
                   ),
                 ),
               ),
+              swapAnimationDuration: motion.long,
+              swapAnimationCurve: AppMotion.standard,
             ),
           ),
           const SizedBox(height: 12),
@@ -217,10 +223,10 @@ class _SpentSummaryCard extends StatelessWidget {
           _ChangeChip(percent: spend.changePercent),
           const SizedBox(height: 12),
           // Legend
-          const Row(
+          Row(
             children: [
               _LegendDot(color: primary, label: 'This month'),
-              SizedBox(width: 16),
+              const SizedBox(width: 16),
               _LegendDot(color: secondary, label: 'Last month'),
             ],
           ),
@@ -239,11 +245,12 @@ class _ChangeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final value = percent;
     final style = AppFonts.ibmPlexSans(
       fontSize: 11,
       fontWeight: FontWeight.w600,
-      color: const Color(0xFF777777),
+      color: colors.textSecondary,
     );
     if (value == null) {
       return Text(
@@ -254,10 +261,10 @@ class _ChangeChip extends StatelessWidget {
     }
 
     final (icon, color) = value > 0
-        ? (Icons.arrow_upward_rounded, AppTheme.warning)
+        ? (Icons.arrow_upward_rounded, colors.warning)
         : value < 0
-        ? (Icons.arrow_downward_rounded, AppTheme.success)
-        : (Icons.remove_rounded, const Color(0xFF777777));
+        ? (Icons.arrow_downward_rounded, colors.success)
+        : (Icons.remove_rounded, colors.textSecondary);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -281,6 +288,7 @@ class _LegendDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -294,7 +302,7 @@ class _LegendDot extends StatelessWidget {
           label,
           style: AppFonts.ibmPlexSans(
             fontSize: 11,
-            color: const Color(0xFF888888),
+            color: colors.textSecondary,
           ),
         ),
       ],

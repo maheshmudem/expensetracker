@@ -5,47 +5,20 @@ import 'package:expensetracker/features/budgets/application/budget_providers.dar
 import 'package:expensetracker/features/budgets/domain/budget.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/presentation/reports_screen/widgets/report_card.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
 import 'package:expensetracker/widget/empty_state_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Spending per category in [month], against the budget where one is set.
-class CategoryBreakdownWidget extends ConsumerStatefulWidget {
+class CategoryBreakdownWidget extends ConsumerWidget {
   /// Creates the section for [month].
   const CategoryBreakdownWidget({required this.month, super.key});
 
   /// The month shown.
   final YearMonth month;
-
-  @override
-  ConsumerState<CategoryBreakdownWidget> createState() =>
-      _CategoryBreakdownWidgetState();
-}
-
-class _CategoryBreakdownWidgetState
-    extends ConsumerState<CategoryBreakdownWidget>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _animCtrl;
-  late Animation<double> _anim;
-
-  @override
-  void initState() {
-    super.initState();
-    _animCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _anim = CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic);
-    _animCtrl.forward();
-  }
-
-  @override
-  void dispose() {
-    _animCtrl.dispose();
-    super.dispose();
-  }
 
   /// Categories with spending or a budget, highest spending first.
   /// Ties keep the categories' display order.
@@ -64,9 +37,10 @@ class _CategoryBreakdownWidgetState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
     return ref
-        .watch(budgetStatusProvider(widget.month))
+        .watch(budgetStatusProvider(month))
         .when(
           loading: () => const ReportLoadingCard(height: 120),
           error: (_, _) =>
@@ -79,8 +53,7 @@ class _CategoryBreakdownWidgetState
                 child: EmptyStateWidget(
                   icon: Icons.pie_chart_outline_rounded,
                   title: 'Nothing to show yet',
-                  description:
-                      'No spending or budgets in ${widget.month.longLabel}.',
+                  description: 'No spending or budgets in ${month.longLabel}.',
                 ),
               );
             }
@@ -90,17 +63,13 @@ class _CategoryBreakdownWidgetState
               child: Column(
                 children: [
                   for (final (index, status) in rows.indexed) ...[
-                    _CategoryRow(
-                      status: status,
-                      money: money,
-                      barAnimation: _anim,
-                    ),
+                    _CategoryRow(status: status, money: money),
                     if (index < rows.length - 1)
-                      const Divider(
+                      Divider(
                         height: 1,
                         indent: 16,
                         endIndent: 16,
-                        color: AppTheme.outlineVariantLight,
+                        color: colors.outlineMuted,
                       ),
                   ],
                 ],
@@ -112,15 +81,10 @@ class _CategoryBreakdownWidgetState
 }
 
 class _CategoryRow extends StatelessWidget {
-  const _CategoryRow({
-    required this.status,
-    required this.money,
-    required this.barAnimation,
-  });
+  const _CategoryRow({required this.status, required this.money});
 
   final CategoryBudgetStatus status;
   final MoneyFormatter money;
-  final Animation<double> barAnimation;
 
   /// Whole limits stay short (`$400`); a limit with cents keeps them.
   String get _limitLabel => status.limit % money.currency.minorPerMajor == 0
@@ -130,10 +94,12 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
     final category = status.category;
     final barColor = switch (status.state) {
-      BudgetState.over => AppTheme.error,
-      BudgetState.nearLimit => AppTheme.warning,
+      BudgetState.over => colors.danger,
+      BudgetState.nearLimit => colors.warning,
       BudgetState.onTrack || BudgetState.noBudget => category.color,
     };
 
@@ -146,7 +112,7 @@ class _CategoryRow extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: category.color.withAlpha(31),
+              color: category.color.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
@@ -168,7 +134,7 @@ class _CategoryRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface,
+                          color: colors.textPrimary,
                         ),
                       ),
                     ),
@@ -188,7 +154,7 @@ class _CategoryRow extends StatelessWidget {
                         style: AppFonts.ibmPlexSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: colors.textSecondary,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -198,11 +164,13 @@ class _CategoryRow extends StatelessWidget {
                   const SizedBox(height: 6),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(100),
-                    child: AnimatedBuilder(
-                      animation: barAnimation,
-                      builder: (_, _) => LinearProgressIndicator(
-                        value: status.progress * barAnimation.value,
-                        backgroundColor: AppTheme.outlineVariantLight,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: 0, end: status.progress),
+                      duration: motion.long,
+                      curve: AppMotion.standard,
+                      builder: (_, value, _) => LinearProgressIndicator(
+                        value: value,
+                        backgroundColor: colors.outlineMuted,
                         valueColor: AlwaysStoppedAnimation<Color>(barColor),
                         minHeight: 5,
                       ),
@@ -213,10 +181,10 @@ class _CategoryRow extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.warning_amber_rounded,
                         size: 12,
-                        color: AppTheme.error,
+                        color: colors.danger,
                       ),
                       const SizedBox(width: 3),
                       Text(
@@ -224,7 +192,7 @@ class _CategoryRow extends StatelessWidget {
                         style: AppFonts.ibmPlexSans(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.error,
+                          color: colors.danger,
                         ),
                       ),
                     ],

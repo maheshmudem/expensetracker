@@ -1,11 +1,12 @@
 import 'package:expensetracker/core/money/currency.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/features/auth/application/auth_providers.dart';
 import 'package:expensetracker/features/auth/domain/auth.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/features/settings/domain/app_settings.dart';
 import 'package:expensetracker/presentation/profile_screen/widgets/sheet_frame.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -58,6 +59,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
       });
       return;
     }
+    ref.read(hapticsProvider).success();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     showSnack(messenger, 'Profile updated');
@@ -153,6 +155,7 @@ class _ChangePasswordSheetState extends ConsumerState<ChangePasswordSheet> {
       });
       return;
     }
+    ref.read(hapticsProvider).success();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     showSnack(messenger, 'Password changed');
@@ -230,6 +233,7 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
 
   Future<void> _select(Currency currency) async {
     if (_busy) return;
+    ref.read(hapticsProvider).selection();
     setState(() {
       _busy = true;
       _error = null;
@@ -251,7 +255,7 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final current =
         (ref.watch(settingsProvider).value ?? AppSettings.defaults).currency;
     return SheetFrame(
@@ -263,7 +267,7 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
           style: AppFonts.ibmPlexSans(
             fontSize: 12,
             height: 1.5,
-            color: theme.colorScheme.onSurfaceVariant,
+            color: colors.textSecondary,
           ),
         ),
         const SizedBox(height: 12),
@@ -282,7 +286,7 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
                     height: 36,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppTheme.primaryContainer.withValues(alpha: 0.4),
+                      color: colors.brandContainer.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: FittedBox(
@@ -294,7 +298,7 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
                           style: AppFonts.ibmPlexSans(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.primary,
+                            color: colors.brand,
                           ),
                         ),
                       ),
@@ -310,7 +314,7 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
                           style: AppFonts.ibmPlexSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: theme.colorScheme.onSurface,
+                            color: colors.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 1),
@@ -318,17 +322,17 @@ class _CurrencySheetState extends ConsumerState<CurrencySheet> {
                           currency.code,
                           style: AppFonts.ibmPlexSans(
                             fontSize: 11,
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
                     ),
                   ),
                   if (currency == current)
-                    const Icon(
+                    Icon(
                       Icons.check_circle_rounded,
                       size: 20,
-                      color: AppTheme.primary,
+                      color: colors.brand,
                     ),
                 ],
               ),
@@ -407,7 +411,7 @@ class InfoSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return SheetFrame(
       title: title,
       children: [
@@ -417,7 +421,7 @@ class InfoSheet extends StatelessWidget {
             style: AppFonts.ibmPlexSans(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
+              color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
@@ -426,7 +430,7 @@ class InfoSheet extends StatelessWidget {
             style: AppFonts.ibmPlexSans(
               fontSize: 13,
               height: 1.5,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSecondary,
             ),
           ),
           const SizedBox(height: 16),

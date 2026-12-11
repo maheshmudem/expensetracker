@@ -1,6 +1,13 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
+import 'package:expensetracker/core/logging/app_logger.dart';
 import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/features/auth/application/auth_providers.dart';
+import 'package:expensetracker/features/auth/domain/auth.dart';
+import 'package:expensetracker/features/budgets/application/budget_providers.dart';
+import 'package:expensetracker/features/recurring/application/recurring_providers.dart';
+import 'package:expensetracker/features/reminders/application/reminder_providers.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/features/settings/domain/app_settings.dart';
 import 'package:expensetracker/routes/app_routes.dart';
@@ -60,30 +67,68 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
   void _onResumed() {
     // "Today" may have changed while the app was in the background.
+    final previousDay = ref.read(todayProvider);
     ref.read(todayProvider.notifier).refresh();
+    final currentDay = ref.read(todayProvider);
+    if (ref.read(databaseProvider).hasValue) {
+      unawaited(_runResumeTasks(dayChanged: currentDay != previousDay));
+    }
 
     final since = _backgroundedAt;
     _backgroundedAt = null;
     if (since == null) return;
     final settings = ref.read(settingsProvider).value ?? AppSettings.defaults;
-    if (!settings.biometricEnabled) return;
+    if (!settings.appLockEnabled) return;
     final away = clock.now().difference(since).inSeconds;
-    if (away >= settings.autoLockSeconds) {
+    if (settings.autoLockSeconds == 0 || away >= settings.autoLockSeconds) {
       ref.read(authControllerProvider.notifier).lock();
+    }
+  }
+
+  Future<void> _runResumeTasks({required bool dayChanged}) async {
+    try {
+      if (dayChanged) {
+        await ref
+            .read(recurringRepositoryProvider)
+            .materializeDue(ref.read(todayProvider));
+      }
+      await ref.read(reminderSchedulerProvider).reschedule();
+    } on Object catch (error) {
+      AppLogger.error('Resume tasks failed: ${error.runtimeType}');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    final unlocked =
+        ref.watch(authControllerProvider).value == AuthStatus.unlocked;
+    if (unlocked) {
+      final month = ref.watch(currentMonthProvider);
+      ref.listen(budgetStatusProvider(month), (_, next) {
+        if (next case AsyncData(:final value)) {
+          ref
+              .read(budgetAlertControllerProvider.notifier)
+              .onStatus(month, value);
+        }
+      });
+    }
+    final themeMode = ref.watch(
+      settingsProvider.select(
+        (value) => (value.value ?? AppSettings.defaults).themeMode,
+      ),
+    );
     return Sizer(
       builder: (context, orientation, screenType) {
         return MaterialApp.router(
           title: 'ExpenseTracker',
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,
-          // The screens are designed for the light theme only.
-          themeMode: ThemeMode.light,
+          themeMode: switch (themeMode) {
+            AppThemeMode.system => ThemeMode.system,
+            AppThemeMode.light => ThemeMode.light,
+            AppThemeMode.dark => ThemeMode.dark,
+          },
           builder: (context, child) {
             // Honour the system font size, within the range the fixed-height
             // layouts can take without clipping.

@@ -2,6 +2,7 @@ import 'dart:ui' show Color;
 
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/core/error/result.dart';
+import 'package:expensetracker/features/tags/domain/tag.dart';
 
 /// What a transaction does to account balances. Stored as its [name].
 enum TransactionType {
@@ -46,6 +47,9 @@ class TransactionEntry {
     this.colorArgb,
     this.merchant,
     this.note,
+    this.tags = const [],
+    this.attachmentCount = 0,
+    this.recurringId,
   });
 
   /// Primary key.
@@ -92,6 +96,15 @@ class TransactionEntry {
 
   /// Date and time of the transaction, in local time.
   final DateTime occurredAt;
+
+  /// Tags attached to this transaction, sorted by name.
+  final List<Tag> tags;
+
+  /// Number of receipt photo attachments on this transaction.
+  final int attachmentCount;
+
+  /// Recurring rule that generated this transaction, if any.
+  final String? recurringId;
 
   /// Whether this increases the total balance.
   bool get isCredit => type == TransactionType.income;
@@ -213,6 +226,7 @@ class TransactionFilter {
     this.type,
     this.categoryId,
     this.accountId,
+    this.tagId,
     this.fromDate,
     this.toDate,
   });
@@ -229,6 +243,9 @@ class TransactionFilter {
   /// Only transactions touching this account.
   final String? accountId;
 
+  /// Only transactions carrying this tag.
+  final String? tagId;
+
   /// Inclusive first day, `YYYY-MM-DD`.
   final String? fromDate;
 
@@ -240,6 +257,7 @@ class TransactionFilter {
       type != null ||
       categoryId != null ||
       accountId != null ||
+      tagId != null ||
       fromDate != null ||
       toDate != null;
 
@@ -249,11 +267,13 @@ class TransactionFilter {
     TransactionType? type,
     String? categoryId,
     String? accountId,
+    String? tagId,
     String? fromDate,
     String? toDate,
     bool clearType = false,
     bool clearCategory = false,
     bool clearAccount = false,
+    bool clearTag = false,
     bool clearDates = false,
   }) {
     return TransactionFilter(
@@ -261,6 +281,7 @@ class TransactionFilter {
       type: clearType ? null : type ?? this.type,
       categoryId: clearCategory ? null : categoryId ?? this.categoryId,
       accountId: clearAccount ? null : accountId ?? this.accountId,
+      tagId: clearTag ? null : tagId ?? this.tagId,
       fromDate: clearDates ? null : fromDate ?? this.fromDate,
       toDate: clearDates ? null : toDate ?? this.toDate,
     );
@@ -273,12 +294,13 @@ class TransactionFilter {
       other.type == type &&
       other.categoryId == categoryId &&
       other.accountId == accountId &&
+      other.tagId == tagId &&
       other.fromDate == fromDate &&
       other.toDate == toDate;
 
   @override
   int get hashCode =>
-      Object.hash(query, type, categoryId, accountId, fromDate, toDate);
+      Object.hash(query, type, categoryId, accountId, tagId, fromDate, toDate);
 }
 
 /// Reads and changes transactions.

@@ -9,13 +9,18 @@ import 'package:expensetracker/features/transactions/domain/transaction.dart';
 import 'package:expensetracker/presentation/add_expense_screen/add_expense_preset.dart';
 import 'package:expensetracker/presentation/home_screen/widgets/action_buttons_widget.dart';
 import 'package:expensetracker/presentation/home_screen/widgets/balance_display_widget.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/bento_tiles_widget.dart';
 import 'package:expensetracker/presentation/home_screen/widgets/budget_progress_widget.dart';
-import 'package:expensetracker/presentation/home_screen/widgets/home_chart_widget.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/home_banners_widget.dart';
+import 'package:expensetracker/presentation/home_screen/widgets/upcoming_bills_widget.dart';
 import 'package:expensetracker/routes/app_routes.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/widget/app_navigation.dart';
 import 'package:expensetracker/widget/empty_state_widget.dart';
+import 'package:expensetracker/widget/insight_card.dart';
 import 'package:expensetracker/widget/loading_skeleton_widget.dart';
+import 'package:expensetracker/widget/staggered_entrance.dart';
 import 'package:expensetracker/widget/transaction_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +41,8 @@ List<CategoryBudgetStatus> _budgetAlerts(List<CategoryBudgetStatus> items) {
     ..sort((a, b) => b.percentUsed.compareTo(a.percentUsed));
 }
 
-/// Home tab: balance, recent transactions and this month's budgets.
+/// Home tab: bento layout with hero balance card, quick actions, recent
+/// transactions and this month's budgets.
 class HomeScreen extends ConsumerStatefulWidget {
   /// Creates the screen.
   const HomeScreen({super.key});
@@ -45,28 +51,7 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _listAnimController;
-
-  @override
-  void initState() {
-    super.initState();
-    _listAnimController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 600),
-    );
-    Future.microtask(() {
-      if (mounted) _listAnimController.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _listAnimController.dispose();
-    super.dispose();
-  }
-
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool get _isTablet => MediaQuery.of(context).size.width >= 600;
 
   // ── Actions ───────────────────────────────────────────────────────────
@@ -85,12 +70,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void _openBudgets() => context.go(AppRoutes.budgetScreen);
 
   void _showAlerts() {
+    final colors = context.colors;
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: AppTheme.surfaceLight,
+      backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => const _BudgetAlertsSheet(),
     );
@@ -101,27 +87,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.colors;
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       body: SafeArea(
-        child: _isTablet ? _buildTabletLayout(theme) : _buildPhoneLayout(theme),
+        bottom: false,
+        child: _isTablet
+            ? _buildTabletLayout(theme, colors)
+            : _buildPhoneLayout(theme, colors),
       ),
     );
   }
 
-  Widget _buildPhoneLayout(ThemeData theme) {
+  Widget _buildPhoneLayout(ThemeData theme, AppColors colors) {
+    final bottomPad = AppNavigation.bottomClearance(context) + 16;
     return CustomScrollView(
       physics: const BouncingScrollPhysics(),
       slivers: [
-        _buildSliverAppBar(theme),
+        _buildSliverAppBar(colors),
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ..._buildOverviewSections(theme),
+              ..._buildOverviewSections(theme, colors),
               const SizedBox(height: 24),
-              ..._buildBudgetSections(theme),
-              const SizedBox(height: 100),
+              ..._buildBudgetSections(theme, colors),
+              SizedBox(height: bottomPad),
             ],
           ),
         ),
@@ -129,7 +120,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  Widget _buildTabletLayout(ThemeData theme) {
+  Widget _buildTabletLayout(ThemeData theme, AppColors colors) {
+    final bottomPad = AppNavigation.bottomClearance(context) + 16;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -138,19 +130,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           child: CustomScrollView(
             physics: const BouncingScrollPhysics(),
             slivers: [
-              _buildSliverAppBar(theme),
+              _buildSliverAppBar(colors),
               SliverToBoxAdapter(
                 child: Column(
                   children: [
-                    ..._buildOverviewSections(theme),
-                    const SizedBox(height: 100),
+                    ..._buildOverviewSections(theme, colors),
+                    SizedBox(height: bottomPad),
                   ],
                 ),
               ),
             ],
           ),
         ),
-        Container(width: 1, color: AppTheme.outlineLight),
+        Container(width: 1, color: colors.outline),
         Expanded(
           flex: 4,
           child: SingleChildScrollView(
@@ -159,8 +151,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 16),
-                ..._buildBudgetSections(theme),
-                const SizedBox(height: 100),
+                ..._buildBudgetSections(theme, colors),
+                SizedBox(height: bottomPad),
               ],
             ),
           ),
@@ -169,44 +161,67 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  /// Chart, balance, actions and recent transactions (both layouts).
-  List<Widget> _buildOverviewSections(ThemeData theme) {
+  /// Hero balance card, quick actions, phase 2 bento slots and recent
+  /// transactions (shared by phone and tablet layouts).
+  List<Widget> _buildOverviewSections(ThemeData theme, AppColors colors) {
     return [
-      _buildBalance(theme),
-      const SizedBox(height: 20),
-      ActionButtonsWidget(
-        onAdd: _openAdd,
-        onReports: () => context.go(AppRoutes.reportsScreen),
-        onTransfer: _openTransfer,
+      const SizedBox(height: 4),
+      StaggeredItem(index: 0, child: _buildBalance(theme, colors)),
+      const SizedBox(height: 16),
+      StaggeredItem(
+        index: 1,
+        child: ActionButtonsWidget(
+          onAdd: _openAdd,
+          onReports: () => context.go(AppRoutes.reportsScreen),
+          onTransfer: _openTransfer,
+        ),
       ),
+      const SizedBox(height: 16),
+      const StaggeredItem(index: 2, child: BentoTilesWidget()),
+      const StaggeredItem(index: 3, child: InsightCarousel()),
+      const StaggeredItem(index: 4, child: UpcomingBillsWidget()),
+      const StaggeredItem(index: 5, child: HomeBannersWidget()),
       const SizedBox(height: 24),
-      _buildSectionHeader(
-        theme,
-        'Recent Transactions',
-        onSeeAll: _openTransactions,
+      StaggeredItem(
+        index: 6,
+        child: _buildSectionHeader(
+          theme,
+          colors,
+          'Recent Transactions',
+          onSeeAll: _openTransactions,
+        ),
       ),
-      const SizedBox(height: 8),
-      _buildTransactionList(theme),
+      const SizedBox(height: 10),
+      StaggeredItem(index: 7, child: _buildTransactionList(theme, colors)),
     ];
   }
 
-  /// "Monthly Budgets" header and card (both layouts).
-  List<Widget> _buildBudgetSections(ThemeData theme) {
+  /// "Monthly Budgets" header and card (shared by phone and tablet layouts).
+  List<Widget> _buildBudgetSections(ThemeData theme, AppColors colors) {
     return [
-      _buildSectionHeader(theme, 'Monthly Budgets', onSeeAll: _openBudgets),
-      const SizedBox(height: 8),
-      _buildBudgets(theme),
+      StaggeredItem(
+        index: 8,
+        child: _buildSectionHeader(
+          theme,
+          colors,
+          'Monthly Budgets',
+          onSeeAll: _openBudgets,
+        ),
+      ),
+      const SizedBox(height: 10),
+      StaggeredItem(index: 9, child: _buildBudgets(theme, colors)),
     ];
   }
 
-  Widget _buildSliverAppBar(ThemeData theme) {
+  Widget _buildSliverAppBar(AppColors colors) {
     final statuses = ref
         .watch(budgetStatusProvider(ref.watch(currentMonthProvider)))
         .value;
     final hasAlerts = statuses != null && _budgetAlerts(statuses).isNotEmpty;
 
     return SliverAppBar(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       floating: true,
       snap: true,
@@ -217,15 +232,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: AppTheme.primary,
-              borderRadius: BorderRadius.circular(8),
+              gradient: colors.heroGradient,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               'ET',
               style: AppFonts.ibmPlexSans(
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
-                color: Colors.white,
+                color: colors.onBrand,
                 letterSpacing: 0.5,
               ),
             ),
@@ -236,7 +251,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             style: AppFonts.ibmPlexSans(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurface,
+              color: colors.textPrimary,
             ),
           ),
         ],
@@ -246,7 +261,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           icon: const Icon(Icons.search_rounded),
           tooltip: 'Search transactions',
           onPressed: _openTransactions,
-          color: theme.colorScheme.onSurface,
+          color: colors.textPrimary,
         ),
         IconButton(
           icon: Stack(
@@ -262,12 +277,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     width: 9,
                     height: 9,
                     decoration: BoxDecoration(
-                      color: AppTheme.error,
+                      color: colors.danger,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppTheme.backgroundLight,
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: colors.background, width: 1.5),
                     ),
                   ),
                 ),
@@ -275,43 +287,46 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           tooltip: 'Budget alerts',
           onPressed: _showAlerts,
-          color: theme.colorScheme.onSurface,
+          color: colors.textPrimary,
         ),
         const SizedBox(width: 4),
       ],
     );
   }
 
-  Widget _buildBalance(ThemeData theme) {
+  Widget _buildBalance(ThemeData theme, AppColors colors) {
     return ref
         .watch(balanceTrendProvider)
         .when(
-          loading: () => const SizedBox(
-            height: 270,
-            child: Center(child: CircularProgressIndicator()),
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: LoadingSkeletonWidget(
+              width: double.infinity,
+              height: 230,
+              borderRadius: 24,
+            ),
           ),
-          error: (_, _) => SizedBox(
-            height: 270,
-            child: Center(
-              child: Text(
-                'Could not load your balance',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+          error: (_, _) => _buildCard(
+            colors,
+            child: SizedBox(
+              height: 180,
+              child: Center(
+                child: Text(
+                  'Could not load your balance',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.textSecondary,
+                  ),
                 ),
               ),
             ),
           ),
-          data: (trend) => Column(
-            children: [
-              HomeChartWidget(points: trend.points),
-              BalanceDisplayWidget(trend: trend),
-            ],
-          ),
+          data: (trend) => BalanceDisplayWidget(trend: trend),
         );
   }
 
   Widget _buildSectionHeader(
     ThemeData theme,
+    AppColors colors,
     String title, {
     VoidCallback? onSeeAll,
   }) {
@@ -323,7 +338,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           Text(
             title,
             style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.onSurface,
+              color: colors.textPrimary,
             ),
           ),
           if (onSeeAll != null)
@@ -339,7 +354,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.primary,
+                  color: colors.brand,
                 ),
               ),
             ),
@@ -348,20 +363,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  /// The white rounded card every Home section sits in.
-  Widget _buildCard({required Widget child}) {
+  /// Rounded 20 surface card every Home section sits in.
+  Widget _buildCard(AppColors colors, {required Widget child}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         width: double.infinity,
         decoration: BoxDecoration(
-          color: AppTheme.surfaceLight,
-          borderRadius: BorderRadius.circular(16),
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colors.outlineMuted),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withAlpha(13),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
+              color: colors.shadow.withValues(alpha: 0.08),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
@@ -376,36 +392,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       child: LoadingSkeletonWidget(
         width: double.infinity,
         height: 120,
-        borderRadius: 16,
+        borderRadius: 20,
       ),
     );
   }
 
-  Widget _buildSectionError(ThemeData theme, String message) {
+  Widget _buildSectionError(ThemeData theme, AppColors colors, String message) {
     return _buildCard(
+      colors,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Text(
           message,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+            color: colors.textSecondary,
           ),
         ),
       ),
     );
   }
 
-  Widget _buildTransactionList(ThemeData theme) {
+  Widget _buildTransactionList(ThemeData theme, AppColors colors) {
     return ref
         .watch(recentTransactionsProvider)
         .when(
           loading: _buildSectionLoading,
           error: (_, _) =>
-              _buildSectionError(theme, 'Could not load transactions'),
+              _buildSectionError(theme, colors, 'Could not load transactions'),
           data: (transactions) {
             if (transactions.isEmpty) {
               return _buildCard(
+                colors,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 28),
                   child: EmptyStateWidget(
@@ -419,31 +437,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               );
             }
             return _buildCard(
+              colors,
               child: Column(
                 children: List.generate(transactions.length, (index) {
                   final entry = transactions[index];
-                  final delay = (index * 60).clamp(0, 400);
-                  final animation = CurvedAnimation(
-                    parent: _listAnimController,
-                    curve: Interval(
-                      delay / 600,
-                      (delay + 300) / 600 > 1 ? 1 : (delay + 300) / 600,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  );
-                  return AnimatedBuilder(
+                  return StaggeredItem(
                     key: ValueKey(entry.id),
-                    animation: animation,
-                    builder: (_, child) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, 0.3),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    ),
+                    index: index,
+                    offset: 16,
                     child: Column(
                       children: [
                         TransactionTile(
@@ -456,7 +457,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             height: 1,
                             indent: 68,
                             endIndent: 16,
-                            color: AppTheme.outlineVariantLight,
+                            color: colors.outlineMuted,
                           ),
                       ],
                     ),
@@ -468,18 +469,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         );
   }
 
-  Widget _buildBudgets(ThemeData theme) {
+  Widget _buildBudgets(ThemeData theme, AppColors colors) {
     return ref
         .watch(budgetStatusProvider(ref.watch(currentMonthProvider)))
         .when(
           loading: _buildSectionLoading,
-          error: (_, _) => _buildSectionError(theme, 'Could not load budgets'),
+          error: (_, _) =>
+              _buildSectionError(theme, colors, 'Could not load budgets'),
           data: (statuses) {
             final budgets =
                 statuses.where((status) => status.hasBudget).toList()
                   ..sort((a, b) => b.percentUsed.compareTo(a.percentUsed));
             if (budgets.isEmpty) {
               return _buildCard(
+                colors,
                 child: Padding(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -487,7 +490,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       Text(
                         'No budgets yet',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.onSurface,
+                          color: colors.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -495,14 +498,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         'Set a monthly limit to keep spending on track.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: colors.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 12),
                       FilledButton(
                         onPressed: _openBudgets,
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
+                          backgroundColor: colors.brandStrong,
+                          foregroundColor: colors.onBrand,
                         ),
                         child: Text(
                           'Set a budget',
@@ -531,6 +535,7 @@ class _BudgetAlertsSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final colors = context.colors;
     final money = ref.watch(moneyFormatterProvider);
     final statuses = ref.watch(
       budgetStatusProvider(ref.watch(currentMonthProvider)),
@@ -538,15 +543,26 @@ class _BudgetAlertsSheet extends ConsumerWidget {
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.outline,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Text(
               'Budget alerts',
               style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
+                color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 12),
@@ -558,7 +574,7 @@ class _BudgetAlertsSheet extends ConsumerWidget {
               error: (_, _) => Text(
                 'Could not load budgets',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 ),
               ),
               data: (items) {
@@ -568,17 +584,17 @@ class _BudgetAlertsSheet extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.check_circle_outline_rounded,
                           size: 20,
-                          color: AppTheme.success,
+                          color: colors.success,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             "You're within all budgets",
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurface,
+                              color: colors.textPrimary,
                             ),
                           ),
                         ),
@@ -591,7 +607,7 @@ class _BudgetAlertsSheet extends ConsumerWidget {
                     shrinkWrap: true,
                     children: [
                       for (final alert in alerts)
-                        _buildAlertRow(theme, alert, money.format),
+                        _buildAlertRow(theme, colors, alert, money.format),
                     ],
                   ),
                 );
@@ -605,11 +621,13 @@ class _BudgetAlertsSheet extends ConsumerWidget {
 
   Widget _buildAlertRow(
     ThemeData theme,
+    AppColors colors,
     CategoryBudgetStatus alert,
     String Function(int minor) format,
   ) {
     final isOver = alert.state == BudgetState.over;
-    final color = isOver ? AppTheme.error : AppTheme.warning;
+    final color = isOver ? colors.danger : colors.warning;
+    final container = isOver ? colors.dangerContainer : colors.warningContainer;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -618,8 +636,8 @@ class _BudgetAlertsSheet extends ConsumerWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: color.withAlpha(31),
-              borderRadius: BorderRadius.circular(8),
+              color: container,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
               CategoryIcons.of(alert.category.iconKey),
@@ -638,7 +656,7 @@ class _BudgetAlertsSheet extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
+                    color: colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),

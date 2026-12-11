@@ -1,6 +1,6 @@
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -52,7 +52,8 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
 
   bool get _isIncome => type == TransactionType.income;
 
-  InputDecoration _decoration({
+  InputDecoration _decoration(
+    AppColors colors, {
     required String labelText,
     required String hintText,
     required Widget prefixIcon,
@@ -64,18 +65,18 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
       alignLabelWithHint: alignLabelWithHint,
       prefixIcon: prefixIcon,
       filled: true,
-      fillColor: AppTheme.backgroundLight,
+      fillColor: colors.surfaceMuted,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppTheme.outlineLight, width: 1),
+        borderSide: BorderSide(color: colors.outline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppTheme.outlineLight, width: 1),
+        borderSide: BorderSide(color: colors.outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppTheme.primary, width: 2),
+        borderSide: BorderSide(color: colors.brand, width: 2),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     );
@@ -83,17 +84,18 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineMuted),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(13),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -108,8 +110,10 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
               style: AppFonts.ibmPlexSans(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
+                color: colors.textPrimary,
               ),
               decoration: _decoration(
+                colors,
                 labelText: _isIncome ? 'Source' : 'Merchant',
                 hintText: _isIncome
                     ? 'e.g. Employer or client'
@@ -119,6 +123,7 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
                       ? Icons.account_balance_outlined
                       : Icons.store_outlined,
                   size: 20,
+                  color: colors.textSecondary,
                 ),
               ),
               validator: (v) => (v == null || v.trim().isEmpty)
@@ -155,16 +160,16 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: AppTheme.backgroundLight,
+                color: colors.surfaceMuted,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.outlineLight),
+                border: Border.all(color: colors.outline),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.calendar_today_outlined,
                     size: 20,
-                    color: Color(0xFF888888),
+                    color: colors.textSecondary,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -173,14 +178,14 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
                       style: AppFonts.ibmPlexSans(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
+                        color: colors.textPrimary,
                       ),
                     ),
                   ),
-                  const Icon(
+                  Icon(
                     Icons.expand_more_rounded,
                     size: 20,
-                    color: Color(0xFF888888),
+                    color: colors.textSecondary,
                   ),
                 ],
               ),
@@ -194,8 +199,12 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
             maxLines: 3,
             minLines: 2,
             inputFormatters: [LengthLimitingTextInputFormatter(500)],
-            style: AppFonts.ibmPlexSans(fontSize: 14),
+            style: AppFonts.ibmPlexSans(
+              fontSize: 14,
+              color: colors.textPrimary,
+            ),
             decoration: _decoration(
+              colors,
               labelText: 'Note (optional)',
               hintText: switch (type) {
                 TransactionType.expense => 'Add a note about this expense...',
@@ -203,9 +212,13 @@ class ExpenseFormFieldsWidget extends StatelessWidget {
                 TransactionType.transfer => 'Add a note about this transfer...',
               },
               alignLabelWithHint: true,
-              prefixIcon: const Padding(
-                padding: EdgeInsets.only(bottom: 32),
-                child: Icon(Icons.notes_rounded, size: 20),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.only(bottom: 32),
+                child: Icon(
+                  Icons.notes_rounded,
+                  size: 20,
+                  color: colors.textSecondary,
+                ),
               ),
             ),
           ),
@@ -233,7 +246,7 @@ class _PickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -241,13 +254,13 @@ class _PickerField extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
-          color: AppTheme.backgroundLight,
+          color: colors.surfaceMuted,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.outlineLight),
+          border: Border.all(color: colors.outline),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: const Color(0xFF888888)),
+            Icon(icon, size: 20, color: colors.textSecondary),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -258,7 +271,7 @@ class _PickerField extends StatelessWidget {
                     style: AppFonts.ibmPlexSans(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -270,17 +283,17 @@ class _PickerField extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
                       color: value == null
-                          ? theme.colorScheme.onSurfaceVariant
-                          : theme.colorScheme.onSurface,
+                          ? colors.textSecondary
+                          : colors.textPrimary,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.expand_more_rounded,
               size: 20,
-              color: Color(0xFF888888),
+              color: colors.textSecondary,
             ),
           ],
         ),

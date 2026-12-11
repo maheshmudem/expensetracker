@@ -1,7 +1,8 @@
 import 'package:expensetracker/core/icons/category_icons.dart';
 import 'package:expensetracker/features/categories/domain/category.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
 import 'package:flutter/material.dart';
 
 /// Grid of selectable categories; the selection is a category id.
@@ -64,69 +65,45 @@ class _CategoryTile extends StatefulWidget {
   State<_CategoryTile> createState() => _CategoryTileState();
 }
 
-class _CategoryTileState extends State<_CategoryTile>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _scaleCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _scaleCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-      lowerBound: 0.92,
-      upperBound: 1.0,
-      value: 1.0,
-    );
-  }
-
-  @override
-  void dispose() {
-    _scaleCtrl.dispose();
-    super.dispose();
-  }
+class _CategoryTileState extends State<_CategoryTile> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ScaleTransition(
-      scale: _scaleCtrl,
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
+    return AnimatedScale(
+      scale: _pressed ? 0.93 : 1,
+      duration: motion.fast,
+      curve: AppMotion.standard,
       child: GestureDetector(
-        onTapDown: (_) => _scaleCtrl.reverse(),
+        onTapDown: (_) => setState(() => _pressed = true),
         onTapUp: (_) {
-          _scaleCtrl.forward();
+          setState(() => _pressed = false);
           widget.onTap();
         },
-        onTapCancel: () => _scaleCtrl.forward(),
+        onTapCancel: () => setState(() => _pressed = false),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
+          duration: motion.short,
+          curve: AppMotion.standard,
           decoration: BoxDecoration(
             color: widget.isSelected
-                ? widget.item.color.withAlpha(38)
-                : AppTheme.surfaceLight,
-            borderRadius: BorderRadius.circular(14),
+                ? widget.item.color.withValues(alpha: 0.16)
+                : colors.surface,
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: widget.isSelected
-                  ? widget.item.color
-                  : AppTheme.outlineLight,
+              color: widget.isSelected ? widget.item.color : colors.outline,
               width: widget.isSelected ? 2 : 1,
             ),
-            boxShadow: widget.isSelected
-                ? [
-                    BoxShadow(
-                      color: widget.item.color.withAlpha(51),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(10),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
+            boxShadow: [
+              BoxShadow(
+                color: widget.isSelected
+                    ? widget.item.color.withValues(alpha: 0.2)
+                    : colors.shadow.withValues(alpha: 0.05),
+                blurRadius: widget.isSelected ? 10 : 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -136,7 +113,7 @@ class _CategoryTileState extends State<_CategoryTile>
                 size: 26,
                 color: widget.isSelected
                     ? widget.item.color
-                    : const Color(0xFF888888),
+                    : colors.textSecondary,
               ),
               const SizedBox(height: 6),
               Text(
@@ -148,7 +125,7 @@ class _CategoryTileState extends State<_CategoryTile>
                       : FontWeight.w500,
                   color: widget.isSelected
                       ? widget.item.color
-                      : theme.colorScheme.onSurfaceVariant,
+                      : colors.textSecondary,
                 ),
                 textAlign: TextAlign.center,
                 maxLines: 1,

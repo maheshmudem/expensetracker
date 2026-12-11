@@ -1,10 +1,11 @@
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/core/platform/file_gateway.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/features/backup/application/backup_providers.dart';
 import 'package:expensetracker/presentation/backup_screen/passphrase_dialog.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -52,39 +53,50 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
   Future<void> _erase() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Erase all data?',
-          style: AppFonts.ibmPlexSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+      builder: (ctx) {
+        final colors = ctx.colors;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-        ),
-        content: Text(
-          'This permanently deletes every transaction, budget and your '
-          'account from this device. It cannot be undone.',
-          style: AppFonts.ibmPlexSans(fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              'Erase',
-              style: AppFonts.ibmPlexSans(
-                fontWeight: FontWeight.w700,
-                color: AppTheme.error,
-              ),
+          title: Text(
+            'Erase all data?',
+            style: AppFonts.ibmPlexSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
-        ],
-      ),
+          content: Text(
+            'This permanently deletes every transaction, budget and your '
+            'account from this device. It cannot be undone.',
+            style: AppFonts.ibmPlexSans(
+              fontSize: 14,
+              height: 1.5,
+              color: colors.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                'Erase',
+                style: AppFonts.ibmPlexSans(
+                  fontWeight: FontWeight.w700,
+                  color: colors.danger,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !mounted) return;
+    ref.read(hapticsProvider).warning();
     setState(() {
       _busy = true;
       _message = null;
@@ -99,6 +111,7 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final error = ref.watch(databaseProvider).error;
     final description = error is Failure
         ? error.message
@@ -108,7 +121,7 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
         error.reason != StorageFailureReason.keyMissing;
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -119,13 +132,13 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
                 Container(
                   width: 80,
                   height: 80,
-                  decoration: const BoxDecoration(
-                    color: AppTheme.errorContainer,
+                  decoration: BoxDecoration(
+                    color: colors.dangerContainer,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.lock_reset_rounded,
-                    color: AppTheme.error,
+                    color: colors.danger,
                     size: 38,
                   ),
                 ),
@@ -136,7 +149,7 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
                   style: AppFonts.ibmPlexSans(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF1A1A1A),
+                    color: colors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -146,7 +159,7 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
                   style: AppFonts.ibmPlexSans(
                     fontSize: 14,
                     height: 1.5,
-                    color: const Color(0xFF555555),
+                    color: colors.textSecondary,
                   ),
                 ),
                 if (_message != null) ...[
@@ -157,28 +170,31 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
                     style: AppFonts.ibmPlexSans(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.error,
+                      color: colors.danger,
                     ),
                   ),
                 ],
                 const SizedBox(height: 28),
                 if (_busy)
-                  const CircularProgressIndicator(color: AppTheme.primary)
+                  CircularProgressIndicator(color: colors.brand)
                 else ...[
                   if (canRetry)
                     _button(
+                      colors,
                       label: 'Try again',
                       icon: Icons.refresh_rounded,
                       onPressed: () => ref.invalidate(databaseProvider),
                       filled: true,
                     ),
                   _button(
+                    colors,
                     label: 'Restore from backup',
                     icon: Icons.restore_rounded,
                     onPressed: _restore,
                     filled: !canRetry,
                   ),
                   _button(
+                    colors,
                     label: 'Erase data and start over',
                     icon: Icons.delete_forever_rounded,
                     onPressed: _erase,
@@ -193,14 +209,16 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
     );
   }
 
-  Widget _button({
+  Widget _button(
+    AppColors colors, {
     required String label,
     required IconData icon,
     required VoidCallback onPressed,
     bool filled = false,
     bool destructive = false,
   }) {
-    final color = destructive ? AppTheme.error : AppTheme.primary;
+    final fillColor = destructive ? colors.danger : colors.brandStrong;
+    final outlineColor = destructive ? colors.danger : colors.brand;
     final text = Text(
       label,
       style: AppFonts.ibmPlexSans(fontSize: 14, fontWeight: FontWeight.w600),
@@ -219,8 +237,8 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
                 icon: Icon(icon, size: 20),
                 label: text,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: color,
-                  foregroundColor: Colors.white,
+                  backgroundColor: fillColor,
+                  foregroundColor: colors.onBrand,
                   elevation: 0,
                   shape: shape,
                 ),
@@ -230,8 +248,8 @@ class _StartupErrorScreenState extends ConsumerState<StartupErrorScreen> {
                 icon: Icon(icon, size: 20),
                 label: text,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: color,
-                  side: BorderSide(color: color.withAlpha(120)),
+                  foregroundColor: outlineColor,
+                  side: BorderSide(color: outlineColor.withValues(alpha: 0.5)),
                   shape: shape,
                 ),
               ),

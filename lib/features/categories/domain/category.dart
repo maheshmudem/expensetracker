@@ -68,6 +68,13 @@ abstract interface class CategoryRepository {
     bool includeArchived = false,
   });
 
+  /// Active categories of [kind], ordered by recent usage since [since].
+  Stream<List<Category>> watchTopCategories(
+    CategoryKind kind, {
+    required String since,
+    int limit = 8,
+  });
+
   /// Creates a category at the end of the list.
   Future<Result<void>> create({
     required CategoryKind kind,

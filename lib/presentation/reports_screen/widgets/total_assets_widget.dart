@@ -5,77 +5,57 @@ import 'package:expensetracker/features/reports/application/report_providers.dar
 import 'package:expensetracker/features/reports/domain/reports.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/presentation/reports_screen/widgets/report_card.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
+import 'package:expensetracker/widget/animated_money.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Net worth with a bar split into cash, savings and investments.
-class TotalAssetsWidget extends ConsumerStatefulWidget {
+/// Net worth with an animated bar split into cash, savings and investments.
+class TotalAssetsWidget extends ConsumerWidget {
   /// Creates the section.
   const TotalAssetsWidget({super.key});
-
-  @override
-  ConsumerState<TotalAssetsWidget> createState() => _TotalAssetsWidgetState();
-}
-
-class _TotalAssetsWidgetState extends ConsumerState<TotalAssetsWidget>
-    with SingleTickerProviderStateMixin {
-  /// Segment colour and legend label per account type, in bar order.
-  static const List<(AccountType, Color, String)> _segments = [
-    (AccountType.cash, AppTheme.secondary, 'Cash'),
-    (AccountType.savings, Color(0xFFEC407A), 'Savings'),
-    (AccountType.investment, Color(0xFFA5D6A7), 'Invest'),
-  ];
 
   /// Resolution of the bar: flex units shared between the segments.
   static const int _barUnits = 1000;
 
-  late AnimationController _barCtrl;
-  late Animation<double> _barAnim;
-
   @override
-  void initState() {
-    super.initState();
-    _barCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
-    _barAnim = CurvedAnimation(parent: _barCtrl, curve: Curves.easeOutCubic);
-    _barCtrl.forward();
-  }
-
-  @override
-  void dispose() {
-    _barCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ref
         .watch(assetsProvider)
         .when(
           loading: () => const ReportLoadingCard(height: 70),
           error: (_, _) =>
               const ReportErrorCard(message: 'Could not load assets.'),
-          data: _buildCard,
+          data: (assets) => _buildCard(context, ref, assets),
         );
   }
+
+  List<(AccountType, Color, String)> _segments(AppColors colors) => [
+    (AccountType.cash, colors.info, 'Cash'),
+    (AccountType.savings, colors.warning, 'Savings'),
+    (AccountType.investment, colors.brand, 'Invest'),
+  ];
 
   /// Coloured segments sized by each positive balance, grown by [progress].
   ///
   /// The rest of the bar is neutral. With nothing positive to split (total
   /// zero or negative) the whole bar stays neutral.
-  List<Widget> _buildSegments(AssetTotals assets, double progress) {
+  List<Widget> _buildSegments(
+    AppColors colors,
+    List<(AccountType, Color, String)> segments,
+    AssetTotals assets,
+    double progress,
+  ) {
     final positives = [
-      for (final (type, _, _) in _segments) math.max(assets.of(type), 0),
+      for (final (type, _, _) in segments) math.max(assets.of(type), 0),
     ];
     final positiveSum = positives.fold(0, (a, b) => a + b);
     final children = <Widget>[];
     var used = 0;
     if (assets.totalMinor > 0 && positiveSum > 0) {
-      for (var i = 0; i < _segments.length; i++) {
+      for (var i = 0; i < segments.length; i++) {
         final flex = (positives[i] / positiveSum * _barUnits * progress)
             .round();
         if (flex <= 0) continue;
@@ -83,7 +63,7 @@ class _TotalAssetsWidgetState extends ConsumerState<TotalAssetsWidget>
         children.add(
           Expanded(
             flex: flex,
-            child: Container(color: _segments[i].$2),
+            child: Container(color: segments[i].$2),
           ),
         );
       }
@@ -92,18 +72,19 @@ class _TotalAssetsWidgetState extends ConsumerState<TotalAssetsWidget>
       children.add(
         Expanded(
           flex: _barUnits - used,
-          child: Container(color: AppTheme.outlineVariantLight),
+          child: Container(color: colors.outlineMuted),
         ),
       );
     }
     return children;
   }
 
-  Widget _buildCard(AssetTotals assets) {
-    final theme = Theme.of(context);
+  Widget _buildCard(BuildContext context, WidgetRef ref, AssetTotals assets) {
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
     final money = ref.watch(moneyFormatterProvider);
+    final segments = _segments(colors);
 
-    // Label+amount row + segmented progress bar + legend chips
     return ReportCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,20 +97,21 @@ class _TotalAssetsWidgetState extends ConsumerState<TotalAssetsWidget>
                 style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 ),
               ),
               const SizedBox(width: 12),
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    money.format(assets.totalMinor),
-                    key: const Key('report_assets_total'),
+                  child: AnimatedMoney(
+                    minor: assets.totalMinor,
+                    formatter: money,
+                    textKey: const Key('report_assets_total'),
                     style: AppFonts.ibmPlexSans(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.onSurface,
+                      color: colors.textPrimary,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -138,24 +120,28 @@ class _TotalAssetsWidgetState extends ConsumerState<TotalAssetsWidget>
             ],
           ),
           const SizedBox(height: 16),
-          // Segmented progress bar
-          AnimatedBuilder(
-            animation: _barAnim,
-            builder: (_, _) => ClipRRect(
+          // Animated segmented progress bar
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: motion.long,
+            curve: AppMotion.standard,
+            builder: (_, progress, _) => ClipRRect(
               borderRadius: BorderRadius.circular(100),
               child: SizedBox(
                 height: 10,
-                child: Row(children: _buildSegments(assets, _barAnim.value)),
+                child: Row(
+                  children: _buildSegments(colors, segments, assets, progress),
+                ),
               ),
             ),
           ),
           const SizedBox(height: 12),
           // Legend row
           Wrap(
-            spacing: 8,
+            spacing: 12,
             runSpacing: 4,
             children: [
-              for (final (type, color, label) in _segments)
+              for (final (type, color, label) in segments)
                 _AssetLegendChip(
                   color: color,
                   label: label,
@@ -182,6 +168,7 @@ class _AssetLegendChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -196,7 +183,7 @@ class _AssetLegendChip extends StatelessWidget {
           style: AppFonts.ibmPlexSans(
             fontSize: 11,
             fontWeight: FontWeight.w500,
-            color: const Color(0xFF888888),
+            color: colors.textSecondary,
           ),
         ),
         const SizedBox(width: 4),
@@ -206,7 +193,7 @@ class _AssetLegendChip extends StatelessWidget {
           style: AppFonts.ibmPlexSans(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: const Color(0xFF555555),
+            color: colors.textPrimary,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),

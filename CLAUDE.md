@@ -2,6 +2,8 @@
 
 Offline-first personal expense tracker for Android and iOS. Flutter 3.44.6 (Dart 3.12), Riverpod 3, Drift on an encrypted SQLite database (SQLite3MultipleCiphers). No backend and no network access.
 
+If a standalone Dart SDK comes first on `PATH`, call the Dart bundled with Flutter (`<flutter>/bin/dart`) for `dart run` and `dart format`; the standalone one cannot resolve the Flutter SDK.
+
 Full documentation is in `docs/`. Start with `docs/architecture/overview.md`.
 
 ## Commands
@@ -54,11 +56,12 @@ Navigation is state driven. `appGateProvider` (`lib/routes/app_gate.dart`) decid
 5. **Writes return `Result<T>`** through `guard()`. Never throw to the UI, never ignore a failure: show `failure.message`.
 6. **Never log user data**: no amounts, merchants, notes, emails, keys, passwords or SQL arguments. Use `AppLogger`, never `print`. `Failure` messages must stay free of user data.
 7. **The database must be encrypted.** Do not remove the `hooks:` block in `pubspec.yaml` or the cipher check in `applyKey` (`lib/core/database/database_opener.dart`). The key comes only from `DbKeyStore`.
-8. **The app is offline.** No network packages, no `Image.network`, no `INTERNET` permission in the release manifest.
+8. **The app is offline.** No network packages, no `Image.network`, no `INTERNET` permission in the release manifest. Reminders are local notifications only, and their texts never contain amounts.
 9. **Never hand-edit generated files** (`*.g.dart`, `test/generated_migrations/`, `drift_schemas/`).
 10. **Never delete data automatically.** When the database cannot be opened, the user chooses between restore and erase.
 11. **Category icon keys and seed ids are permanent** (`CategoryIcons`, `SeedIds`). Add new ones; never rename or remove.
-12. **Preserve the visual design** of existing screens. Use `AppTheme` colours and `AppFonts.ibmPlexSans`.
+12. **Use the design tokens.** Colours come from `context.colors` (`lib/theme/app_colors.dart`, light and dark), durations and curves from `AppMotion.of(context)` (zero under reduced motion), text from `AppFonts.ibmPlexSans`, haptics from `hapticsProvider`. Do not hard-code colours or durations; keep the green brand.
+13. **Platform plugins go through `core/platform` gateways** (`NotificationGateway`, `ImageGateway`, `Haptics`, `FileGateway`) and `DeviceIntegrity`; UI never imports the plugins directly. Each gateway has a fake in `test/helpers/pump_app.dart`.
 
 ## Changing the database schema
 

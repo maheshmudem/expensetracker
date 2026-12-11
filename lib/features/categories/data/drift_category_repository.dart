@@ -42,6 +42,18 @@ class DriftCategoryRepository implements CategoryRepository {
   }
 
   @override
+  Stream<List<Category>> watchTopCategories(
+    CategoryKind kind, {
+    required String since,
+    int limit = 8,
+  }) {
+    return _db
+        .topCategories(since: since, kind: kind.name, maxRows: limit)
+        .watch()
+        .map((rows) => [for (final row in rows) categoryFromRow(row.c)]);
+  }
+
+  @override
   Future<Result<void>> create({
     required CategoryKind kind,
     required String name,

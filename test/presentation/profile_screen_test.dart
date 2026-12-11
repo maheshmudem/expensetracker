@@ -5,10 +5,17 @@ import 'package:expensetracker/features/budgets/data/drift_budget_repository.dar
 import 'package:expensetracker/features/settings/data/drift_settings_repository.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
 import 'package:expensetracker/presentation/accounts_screen/accounts_screen.dart';
+import 'package:expensetracker/presentation/appearance_settings_screen/appearance_settings_screen.dart';
 import 'package:expensetracker/presentation/backup_screen/backup_screen.dart';
 import 'package:expensetracker/presentation/categories_screen/categories_screen.dart';
+import 'package:expensetracker/presentation/goals_screen/goals_screen.dart';
 import 'package:expensetracker/presentation/login_screen/login_screen.dart';
+import 'package:expensetracker/presentation/notification_settings_screen/notification_settings_screen.dart';
 import 'package:expensetracker/presentation/profile_screen/profile_screen.dart';
+import 'package:expensetracker/presentation/recurring_screen/recurring_screen.dart';
+import 'package:expensetracker/presentation/security_settings_screen/security_settings_screen.dart';
+import 'package:expensetracker/presentation/tags_screen/tags_screen.dart';
+import 'package:expensetracker/presentation/templates_screen/templates_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,7 +23,7 @@ import '../helpers/pump_app.dart';
 import '../helpers/test_database.dart';
 
 /// Scrolls [finder] to the middle of its scrollable, clear of the pinned
-/// app bar and the tab bar.
+/// app bar and the floating tab bar.
 Future<void> reveal(WidgetTester tester, Finder finder) async {
   await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
   await tester.pump(const Duration(milliseconds: 100));
@@ -55,6 +62,17 @@ void main() {
     expect(textOf(tester, 'profile_stat_Transactions'), '0');
     expect(textOf(tester, 'profile_stat_Avg / Day'), r'$0');
     expect(textOf(tester, 'profile_stat_Budget Score'), '—');
+
+    // Regrouped section headers.
+    for (final heading in const [
+      'Account',
+      'Money',
+      'Settings',
+      'Data',
+      'About',
+    ]) {
+      expect(find.text(heading), findsOneWidget);
+    }
 
     expect(find.text('Rate the App'), findsNothing);
     expect(find.text('Payment Methods'), findsNothing);
@@ -204,66 +222,36 @@ void main() {
     await disposeApp(tester, db);
   });
 
-  testWidgets('notification and biometric switches persist', (tester) async {
-    final db = await signedInDatabase();
-    final biometric = FakeBiometricAuth();
-    await pumpApp(tester, db, biometric: biometric);
-    await openProfile(tester);
-    final settings = DriftSettingsRepository(db);
-
-    final notifications = find.byKey(const Key('profile_notifications_switch'));
-    expect(tester.widget<Switch>(notifications).value, isTrue);
-    await tapRow(tester, notifications);
-    expect(tester.widget<Switch>(notifications).value, isFalse);
-    expect((await settings.get()).notificationsEnabled, isFalse);
-
-    final lock = find.byKey(const Key('profile_biometric_switch'));
-    expect(tester.widget<Switch>(lock).value, isFalse);
-    await tapRow(tester, lock);
-    expect(biometric.prompts, 1);
-    expect(tester.widget<Switch>(lock).value, isTrue);
-    expect((await settings.get()).biometricEnabled, isTrue);
-
-    // Turning it off needs no prompt.
-    await tapRow(tester, lock);
-    expect(biometric.prompts, 1);
-    expect((await settings.get()).biometricEnabled, isFalse);
-
-    await disposeApp(tester, db);
-  });
-
-  testWidgets('a failing biometric check keeps the lock off', (tester) async {
-    final db = await signedInDatabase();
-    final biometric = FakeBiometricAuth()..passes = false;
-    await pumpApp(tester, db, biometric: biometric);
-    await openProfile(tester);
-
-    final lock = find.byKey(const Key('profile_biometric_switch'));
-    await tapRow(tester, lock);
-    expect(biometric.prompts, 1);
-    expect(find.text('Biometric check did not succeed.'), findsOneWidget);
-    expect(tester.widget<Switch>(lock).value, isFalse);
-    expect((await DriftSettingsRepository(db).get()).biometricEnabled, isFalse);
-
-    await disposeApp(tester, db);
-  });
-
-  testWidgets('settings rows open their screens and sheets', (tester) async {
+  testWidgets('regrouped menu rows open their screens and sheets', (
+    tester,
+  ) async {
     final db = await signedInDatabase();
     await pumpApp(tester, db);
     await openProfile(tester);
 
-    await tapRow(tester, find.text('Accounts'));
-    expect(find.byType(AccountsScreen), findsOneWidget);
-    await act(tester, () => tester.pageBack());
+    final routes = <(String, Type)>[
+      ('Accounts', AccountsScreen),
+      ('Categories', CategoriesScreen),
+      ('Tags', TagsScreen),
+      ('Favourites', TemplatesScreen),
+      ('Recurring & Subscriptions', RecurringScreen),
+      ('Savings Goals', GoalsScreen),
+      ('Security', SecuritySettingsScreen),
+      ('Appearance', AppearanceSettingsScreen),
+      ('Notifications', NotificationSettingsScreen),
+      ('Backup & Export', BackupScreen),
+    ];
 
-    await tapRow(tester, find.text('Categories'));
-    expect(find.byType(CategoriesScreen), findsOneWidget);
-    await act(tester, () => tester.pageBack());
-
-    await tapRow(tester, find.text('Backup & Export'));
-    expect(find.byType(BackupScreen), findsOneWidget);
-    await act(tester, () => tester.pageBack());
+    for (final (label, screenType) in routes) {
+      await tapRow(tester, find.text(label));
+      expect(find.byType(screenType), findsOneWidget, reason: label);
+      await act(tester, () => tester.pageBack());
+      expect(
+        find.byType(ProfileScreen),
+        findsOneWidget,
+        reason: 'back from $label',
+      );
+    }
 
     await tapRow(tester, find.text('Help & FAQ'));
     expect(find.text('Where is my data stored?'), findsOneWidget);

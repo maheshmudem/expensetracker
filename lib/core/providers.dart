@@ -3,6 +3,7 @@ import 'package:expensetracker/core/database/app_database.dart';
 import 'package:expensetracker/core/database/database_opener.dart';
 import 'package:expensetracker/core/security/biometric_auth.dart';
 import 'package:expensetracker/core/security/db_key_store.dart';
+import 'package:expensetracker/core/security/device_integrity.dart';
 import 'package:expensetracker/core/security/password_hasher.dart';
 import 'package:expensetracker/core/security/secure_store.dart';
 import 'package:expensetracker/core/time/local_date.dart';
@@ -22,6 +23,16 @@ final passwordHasherProvider = Provider<PasswordHasher>(
 /// Biometric prompt. Overridden with a fake in tests.
 final biometricAuthProvider = Provider<BiometricAuth>(
   (ref) => LocalBiometricAuth(),
+);
+
+/// Root / jailbreak heuristics. Overridden with a fake in tests.
+final deviceIntegrityProvider = Provider<DeviceIntegrity>(
+  (ref) => const PlatformDeviceIntegrity(),
+);
+
+/// Whether the device looks rooted or jailbroken (checked once per launch).
+final deviceCompromisedProvider = FutureProvider<bool>(
+  (ref) => ref.watch(deviceIntegrityProvider).isCompromised(),
 );
 
 /// Opens, erases and locates the encrypted database file.

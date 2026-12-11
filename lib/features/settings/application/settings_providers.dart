@@ -17,11 +17,13 @@ final settingsProvider = StreamProvider<AppSettings>(
 /// Formatter for the selected currency (USD until settings have loaded).
 ///
 /// Every amount on screen goes through this; never build "$" strings by hand.
+/// In privacy mode (`hideAmounts`) it masks every displayed amount.
 final moneyFormatterProvider = Provider<MoneyFormatter>((ref) {
-  final currency = ref.watch(
-    settingsProvider.select(
-      (value) => (value.value ?? AppSettings.defaults).currency,
-    ),
+  final (currency, hidden) = ref.watch(
+    settingsProvider.select((value) {
+      final settings = value.value ?? AppSettings.defaults;
+      return (settings.currency, settings.hideAmounts);
+    }),
   );
-  return MoneyFormatter(currency);
+  return MoneyFormatter(currency, obscured: hidden);
 });

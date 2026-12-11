@@ -11,6 +11,7 @@ import 'package:expensetracker/core/money/money_formatter.dart';
 import 'package:expensetracker/core/security/db_key_store.dart';
 import 'package:expensetracker/features/backup/data/backup_service.dart';
 import 'package:expensetracker/features/backup/domain/csv_encoder.dart';
+import 'package:expensetracker/features/tags/data/drift_tag_repository.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -89,7 +90,7 @@ void main() {
     expect(ascii.decode(bytes.sublist(0, 5)), 'ETBK1');
     final length = ByteData.sublistView(bytes, 5, 9).getUint32(0);
     final header = jsonDecode(utf8.decode(bytes.sublist(9, 9 + length))) as Map;
-    expect(header['schemaVersion'], 1);
+    expect(header['schemaVersion'], 2);
     expect((header['kdf'] as Map)['name'], 'argon2id');
 
     final text = latin1.decode(bytes);
@@ -289,28 +290,41 @@ void main() {
       expect(CsvEncoder.cell('-cmd'), "'-cmd");
     });
 
-    test('exports transactions with signed amounts', () async {
+    test('exports transactions with signed amounts and tags column', () async {
       final db = newTestDatabase();
       final repo = DriftTransactionRepository(db);
+      final tagRepo = DriftTagRepository(db);
       await withClock(testClock, () async {
-        await repo.create(
+        final expId = (await repo.create(
           expense(7342, merchant: 'Whole Foods, Inc.', note: '=1+1'),
-        );
+        )).valueOrNull!;
+        final workId = (await tagRepo.create(
+          name: 'Work',
+          colorArgb: 0xFF1565C0,
+        )).valueOrNull!;
+        final taxId = (await tagRepo.create(
+          name: 'Tax',
+          colorArgb: 0xFF2E7D32,
+        )).valueOrNull!;
+        await tagRepo.setTagsFor(expId, [workId, taxId]);
         await repo.create(income(320000, merchant: 'Salary'));
       });
       final entries = await repo.watch().first;
       final csv = service.buildCsv(entries, MoneyFormatter(Currency.usd));
       final lines = const LineSplitter().convert(csv);
 
-      expect(lines.first, startsWith('Date,Time,Type,Amount,Currency'));
+      expect(
+        lines.first,
+        'Date,Time,Type,Amount,Currency,Category,Account,To account,Merchant,Note,Tags',
+      );
       expect(lines, hasLength(3));
       expect(
         csv,
         contains(
-          '2026-07-26,14:30,Expense,-73.42,USD,Food & Dining,Cash,,"Whole Foods, Inc.",\'=1+1',
+          '2026-07-26,14:30,Expense,-73.42,USD,Food & Dining,Cash,,"Whole Foods, Inc.",\'=1+1,"Tax, Work"',
         ),
       );
-      expect(csv, contains('Income,3200.00,USD,Salary,Cash,,Salary,'));
+      expect(csv, contains('Income,3200.00,USD,Salary,Cash,,Salary,,'));
       await db.close();
     });
   });

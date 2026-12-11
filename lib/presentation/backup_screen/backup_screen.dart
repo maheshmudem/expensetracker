@@ -3,12 +3,14 @@ import 'dart:io';
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/core/error/result.dart';
 import 'package:expensetracker/core/platform/file_gateway.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/features/auth/application/auth_providers.dart';
 import 'package:expensetracker/features/backup/application/backup_providers.dart';
 import 'package:expensetracker/presentation/backup_screen/passphrase_dialog.dart';
 import 'package:expensetracker/presentation/profile_screen/widgets/sheet_frame.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/widget/staggered_entrance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,6 +90,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       destructive: true,
     );
     if (!confirmed || !mounted) return;
+    ref.read(hapticsProvider).warning();
     final messenger = ScaffoldMessenger.of(context);
     final controller = ref.read(backupControllerProvider);
     final File? file;
@@ -171,6 +174,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       _setJob(null);
       return;
     }
+    ref.read(hapticsProvider).warning();
     final result = await controller.eraseEverything();
     _setJob(null);
     final failure = result.failureOrNull;
@@ -185,110 +189,140 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          title,
-          style: AppFonts.ibmPlexSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+      builder: (ctx) {
+        final colors = ctx.colors;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-        ),
-        content: Text(
-          message,
-          style: AppFonts.ibmPlexSans(fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Cancel',
-              style: AppFonts.ibmPlexSans(color: const Color(0xFF777777)),
+          title: Text(
+            title,
+            style: AppFonts.ibmPlexSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
-          TextButton(
-            key: const Key('backup_confirm_button'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              action,
-              style: AppFonts.ibmPlexSans(
-                fontWeight: FontWeight.w700,
-                color: destructive ? AppTheme.error : AppTheme.primary,
+          content: Text(
+            message,
+            style: AppFonts.ibmPlexSans(
+              fontSize: 14,
+              height: 1.5,
+              color: colors.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(
+                'Cancel',
+                style: AppFonts.ibmPlexSans(color: colors.textSecondary),
               ),
             ),
-          ),
-        ],
-      ),
+            TextButton(
+              key: const Key('backup_confirm_button'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(
+                action,
+                style: AppFonts.ibmPlexSans(
+                  fontWeight: FontWeight.w700,
+                  color: destructive ? colors.danger : colors.brand,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
     return confirmed ?? false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       appBar: AppBar(title: const Text('Backup & Export')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
         children: [
-          _buildCard(
-            theme,
-            job: _Job.backup,
-            icon: Icons.lock_outline_rounded,
-            title: 'Create encrypted backup',
-            description:
-                'Saves all your data in one file, encrypted with a passphrase '
-                'you choose.',
-            buttonLabel: 'Create backup',
-            onPressed: _createBackup,
-          ),
-          const SizedBox(height: 16),
-          _buildCard(
-            theme,
-            job: _Job.restore,
-            icon: Icons.restore_rounded,
-            title: 'Restore from backup',
-            description:
-                'Replaces all data on this device with the contents of a '
-                'backup file.',
-            buttonLabel: 'Restore backup',
-            onPressed: _restore,
-          ),
-          const SizedBox(height: 16),
-          _buildCard(
-            theme,
-            job: _Job.csv,
-            icon: Icons.table_chart_outlined,
-            title: 'Export transactions (CSV)',
-            description:
-                'Creates a spreadsheet file of all transactions; this file is '
-                'not encrypted.',
-            buttonLabel: 'Export CSV',
-            onPressed: _exportCsv,
-          ),
-          const SizedBox(height: 24),
-          Text(
-            'Danger Zone',
-            style: AppFonts.ibmPlexSans(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: AppTheme.error,
+          StaggeredItem(
+            index: 0,
+            child: _buildCard(
+              colors,
+              job: _Job.backup,
+              icon: Icons.lock_outline_rounded,
+              title: 'Create encrypted backup',
+              description:
+                  'Saves all your data in one file, encrypted with a passphrase '
+                  'you choose.',
+              buttonLabel: 'Create backup',
+              onPressed: _createBackup,
             ),
           ),
-          const SizedBox(height: 8),
-          _buildCard(
-            theme,
-            job: _Job.erase,
-            icon: Icons.delete_forever_rounded,
-            title: 'Erase all data',
-            description:
-                'Permanently deletes everything stored by this app on this '
-                'device, including your account.',
-            buttonLabel: 'Erase all data',
-            onPressed: _erase,
-            destructive: true,
+          const SizedBox(height: 16),
+          StaggeredItem(
+            index: 1,
+            child: _buildCard(
+              colors,
+              job: _Job.restore,
+              icon: Icons.restore_rounded,
+              title: 'Restore from backup',
+              description:
+                  'Replaces all data on this device with the contents of a '
+                  'backup file.',
+              buttonLabel: 'Restore backup',
+              onPressed: _restore,
+            ),
+          ),
+          const SizedBox(height: 16),
+          StaggeredItem(
+            index: 2,
+            child: _buildCard(
+              colors,
+              job: _Job.csv,
+              icon: Icons.table_chart_outlined,
+              title: 'Export transactions (CSV)',
+              description:
+                  'Creates a spreadsheet file of all transactions; this file is '
+                  'not encrypted.',
+              buttonLabel: 'Export CSV',
+              onPressed: _exportCsv,
+            ),
+          ),
+          const SizedBox(height: 24),
+          StaggeredItem(
+            index: 3,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    'Danger Zone',
+                    style: AppFonts.ibmPlexSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                      color: colors.danger,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _buildCard(
+                  colors,
+                  job: _Job.erase,
+                  icon: Icons.delete_forever_rounded,
+                  title: 'Erase all data',
+                  description:
+                      'Permanently deletes everything stored by this app on this '
+                      'device, including your account.',
+                  buttonLabel: 'Erase all data',
+                  onPressed: _erase,
+                  destructive: true,
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -296,7 +330,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 
   Widget _buildCard(
-    ThemeData theme, {
+    AppColors colors, {
     required _Job job,
     required IconData icon,
     required String title,
@@ -305,18 +339,26 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     required VoidCallback onPressed,
     bool destructive = false,
   }) {
-    final color = destructive ? AppTheme.error : AppTheme.primary;
+    final color = destructive ? colors.danger : colors.brand;
+    final containerColor = destructive
+        ? colors.dangerContainer
+        : colors.brandContainer.withValues(alpha: 0.45);
     final working = _job == job;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: destructive
+              ? colors.danger.withValues(alpha: 0.25)
+              : colors.outlineMuted,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -329,9 +371,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: destructive
-                      ? AppTheme.errorContainer.withValues(alpha: 0.5)
-                      : AppTheme.primaryContainer.withValues(alpha: 0.4),
+                  color: containerColor,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(icon, size: 18, color: color),
@@ -343,7 +383,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                   style: AppFonts.ibmPlexSans(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
@@ -355,7 +395,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             style: AppFonts.ibmPlexSans(
               fontSize: 12,
               height: 1.5,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSecondary,
             ),
           ),
           const SizedBox(height: 14),
@@ -365,7 +405,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
               child: LinearProgressIndicator(
                 key: Key('backup_progress_${job.name}'),
                 minHeight: 8,
-                backgroundColor: AppTheme.outlineVariantLight,
+                backgroundColor: colors.outlineMuted,
                 valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             )
@@ -424,11 +464,16 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         'Confirm your password',
-        style: AppFonts.ibmPlexSans(fontSize: 18, fontWeight: FontWeight.w700),
+        style: AppFonts.ibmPlexSans(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: colors.textPrimary,
+        ),
       ),
       content: Form(
         key: _formKey,
@@ -442,7 +487,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
               style: AppFonts.ibmPlexSans(
                 fontSize: 13,
                 height: 1.5,
-                color: const Color(0xFF555555),
+                color: colors.textSecondary,
               ),
             ),
             const SizedBox(height: 16),
@@ -464,7 +509,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(
             'Cancel',
-            style: AppFonts.ibmPlexSans(color: const Color(0xFF777777)),
+            style: AppFonts.ibmPlexSans(color: colors.textSecondary),
           ),
         ),
         TextButton(
@@ -473,7 +518,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             'Continue',
             style: AppFonts.ibmPlexSans(
               fontWeight: FontWeight.w700,
-              color: AppTheme.error,
+              color: colors.danger,
             ),
           ),
         ),

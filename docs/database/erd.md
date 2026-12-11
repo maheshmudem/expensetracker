@@ -1,6 +1,6 @@
 # Entity relationship diagram
 
-All eight tables of schema version 1. Column details are in [schema.md](schema.md).
+All fifteen tables of schema version 2. Column details are in [schema.md](schema.md).
 
 ```mermaid
 erDiagram
@@ -8,6 +8,15 @@ erDiagram
     accounts |o--o{ transactions : "transfer_account_id"
     categories |o--o{ transactions : "category_id"
     categories ||--o{ budgets : "category_id"
+    recurring_rules |o--o{ transactions : "recurring_id"
+    accounts ||--o{ recurring_rules : "account_id"
+    categories |o--o{ recurring_rules : "category_id"
+    goals ||--o{ goal_contributions : "goal_id"
+    transactions ||--o{ transaction_tags : "transaction_id"
+    tags ||--o{ transaction_tags : "tag_id"
+    transactions ||--o{ attachments : "transaction_id"
+    accounts |o--o{ templates : "account_id"
+    categories |o--o{ templates : "category_id"
 
     accounts {
         TEXT id PK
@@ -50,6 +59,72 @@ erDiagram
         INTEGER created_at
         INTEGER updated_at
         INTEGER deleted_at
+        TEXT recurring_id FK
+    }
+
+    recurring_rules {
+        TEXT id PK
+        TEXT type
+        INTEGER amount_minor
+        TEXT account_id FK
+        TEXT transfer_account_id FK
+        TEXT category_id FK
+        TEXT frequency
+        INTEGER interval_count
+        INTEGER anchor_day
+        TEXT start_date
+        TEXT next_date
+        TEXT end_date
+        INTEGER remind_days_before
+        INTEGER paused_at
+    }
+
+    goals {
+        TEXT id PK
+        TEXT name
+        INTEGER target_minor
+        TEXT target_date
+        TEXT icon_key
+        INTEGER color_argb
+        INTEGER completed_at
+        INTEGER archived_at
+    }
+
+    goal_contributions {
+        TEXT id PK
+        TEXT goal_id FK
+        INTEGER amount_minor
+        TEXT local_date
+        TEXT note
+    }
+
+    tags {
+        TEXT id PK
+        TEXT name UK
+        INTEGER color_argb
+    }
+
+    transaction_tags {
+        TEXT transaction_id PK
+        TEXT tag_id PK
+    }
+
+    attachments {
+        TEXT id PK
+        TEXT transaction_id FK
+        TEXT mime_type
+        BLOB bytes
+    }
+
+    templates {
+        TEXT id PK
+        TEXT name
+        TEXT type
+        INTEGER amount_minor
+        TEXT account_id FK
+        TEXT category_id FK
+        INTEGER sort_order
+        INTEGER use_count
     }
 
     budgets {
@@ -78,6 +153,14 @@ erDiagram
         BOOLEAN biometric_enabled
         INTEGER auto_lock_seconds
         INTEGER updated_at
+        TEXT theme_mode
+        BOOLEAN hide_amounts
+        BOOLEAN app_lock_enabled
+        BOOLEAN budget_alerts_enabled
+        INTEGER backup_reminder_days
+        BOOLEAN quick_ball_enabled
+        TEXT quick_ball_side
+        INTEGER quick_ball_y_permille
     }
 
     user_account {
@@ -90,6 +173,7 @@ erDiagram
         INTEGER lockout_until
         INTEGER created_at
         INTEGER updated_at
+        TEXT pin_hash
     }
 
     auth_session {
@@ -104,7 +188,7 @@ erDiagram
 | Notation | Meaning |
 |---|---|
 | `PK` | Primary key |
-| `FK` | Foreign key. All foreign keys are `ON DELETE RESTRICT` |
+| `FK` | Foreign key. Money references use `ON DELETE RESTRICT`; v2 child tables use `CASCADE`; `transactions.recurring_id` uses `SET NULL` |
 | `UK` | Unique |
 | Double bar then circle and crow's foot | Exactly one parent, zero or more children |
 | Circle and bar then circle and crow's foot | Zero or one parent (the column is nullable), zero or more children |

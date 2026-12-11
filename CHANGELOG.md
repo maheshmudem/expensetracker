@@ -6,9 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-The generated UI template with mock data was given a real, encrypted, offline data layer. Wiring of the individual screens to that layer is still in progress.
+The app is fully wired to its encrypted, offline data layer and upgraded to schema version 2 with new personal-finance features, security enhancements, Quick Ball access, dark mode and motion polish.
 
-### Added
+### Added (2.0 upgrade)
+
+- **Database schema v2** (`lib/core/database/schema.drift`, `drift_schemas/drift_schema_v2.json`): 7 new tables (`recurring_rules`, `goals`, `goal_contributions`, `tags`, `transaction_tags`, `attachments`, `templates`), new columns on `app_settings`, `user_account` (`pin_hash`) and `transactions` (`recurring_id` with unique idempotency index `tx_recurring_once`), 6 new named queries and a verified v1 → v2 migration preserving all data.
+- **Quick Ball**: floating draggable quick-add orb (`lib/widget/quick_ball/`) that springs to the nearest edge and saves its position; tap opens a custom-keypad Quick Add sheet with top-8 categories and animated save morph; long-press fans out a 5-action radial pie menu (Expense, Income, Transfer, Favourites, Receipt).
+- **Recurring transactions & subscriptions** (`lib/features/recurring/`, `/recurring`): daily/weekly/monthly/yearly rules with anchor-day clamping, automatic idempotent materialization on startup and day rollover, monthly subscription totals, pause/resume and optional bill reminders.
+- **Savings goals** (`lib/features/goals/`, `/goals`, `/goals/:id`): animated progress rings, deposit/withdrawal history, per-month target guidance and a zero-dependency confetti burst on reaching 100 %.
+- **Tags & encrypted receipt photos** (`lib/features/tags/`, `lib/features/attachments/`, `/tags`): coloured tags filterable in history and exported in CSV; camera/gallery receipts compressed to <= 2 MiB and stored as BLOBs inside the encrypted database (travelling with backups).
+- **Favourite templates** (`lib/features/templates/`, `/templates`): drag-to-reorder favourites with fixed or ask-each-time amounts, one-tap logging and Save as favourite on Add.
+- **Calendar heat map & Smart insights** (`lib/features/insights/`, `CalendarViewWidget`, `InsightCarousel`): List/Calendar toggle on Transactions with spend-intensity heat map and income dots; Home bento tiles, swipeable insights carousel, upcoming bills strip and status banners.
+- **Local reminders & budget alerts** (`lib/features/reminders/`, `NotificationGateway`, `/settings/notifications`): offline scheduled bill and backup reminders (inexact, private on lock screen, never containing amounts) and level-up budget threshold alerts (80 % / 100 %).
+- **Security upgrades**: optional 4–6 digit Argon2id PIN sharing lockout counters with passwords; `PinPad` with animated dots and error shake; app lock decoupled from biometrics with configurable auto-lock delay (immediately to 15 min); privacy mode (`hideAmounts`) masking every displayed amount; backup reminders; best-effort native root/jailbreak check (`MainActivity.kt`, `AppDelegate.swift`) with a dismissible warning banner; Security settings screen (`/settings/security`).
+- **Dark mode, design tokens & polish**: `AppColors` (`ThemeExtension`) + `AppMotion` (reduced-motion aware) + `Haptics` gateway, System/Light/Dark appearance settings (`/settings/appearance`), floating frosted-glass bottom navigation bar, animated money counters, staggered list entrances, chart animations and swipe-right-to-edit on transactions.
+- **ADRs 0011–0015** covering recurring materialization, app lock & PIN, local notifications, encrypted attachments and design tokens.
+
+### Added (initial offline encrypted layer)
 
 - Encrypted local database: Drift over `package:sqlite3` with SQLite3MultipleCiphers. Schema version 1 with 8 tables, 6 indexes, 2 triggers, the `account_movements` view and named aggregate queries (`lib/core/database/schema.drift`).
 - Seed data for new databases: three accounts and thirteen categories.

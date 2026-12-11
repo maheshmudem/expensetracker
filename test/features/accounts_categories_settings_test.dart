@@ -3,14 +3,18 @@ import 'package:expensetracker/core/database/app_database.dart'
     hide AppSettings;
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/core/money/currency.dart';
+import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/features/accounts/data/drift_account_repository.dart';
 import 'package:expensetracker/features/accounts/domain/account.dart';
+import 'package:expensetracker/features/categories/application/category_providers.dart';
 import 'package:expensetracker/features/categories/data/drift_category_repository.dart';
 import 'package:expensetracker/features/categories/domain/category.dart';
 import 'package:expensetracker/features/settings/data/drift_settings_repository.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/feature_builders.dart';
 import '../helpers/test_database.dart';
 
 void main() {
@@ -235,6 +239,47 @@ void main() {
         );
       },
     );
+
+    test('watchTopCategories ranks active categories by recent use', () async {
+      await atTestNow(() async {
+        // 3 recent uses of Travel, 1 recent use of Transport, 1 old use of Bills.
+        for (var i = 0; i < 3; i++) {
+          await transactions.create(
+            expense(100, categoryId: 'cat_travel', at: DateTime(2026, 7, 20)),
+          );
+        }
+        await transactions.create(
+          expense(100, categoryId: 'cat_transport', at: DateTime(2026, 7, 1)),
+        );
+        await transactions.create(
+          expense(100, categoryId: 'cat_bills', at: DateTime(2026, 1, 1)),
+        );
+
+        final top = await categories
+            .watchTopCategories(
+              CategoryKind.expense,
+              since: '2026-04-27',
+              limit: 3,
+            )
+            .first;
+        expect(top.map((c) => c.id), [
+          'cat_travel',
+          'cat_transport',
+          'cat_food',
+        ]);
+
+        final container = ProviderContainer(
+          overrides: [appDatabaseProvider.overrideWithValue(db)],
+        );
+        addTearDown(container.dispose);
+        final fromProvider = await firstAsyncData(
+          container,
+          topCategoriesProvider(CategoryKind.expense),
+        );
+        expect(fromProvider.first.id, 'cat_travel');
+        expect(fromProvider, hasLength(8));
+      });
+    });
   });
 
   group('settings', () {

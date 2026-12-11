@@ -10,7 +10,8 @@
 # ANDROID_HOME / ANDROID_SDK_ROOT set.
 
 apk=${1:-build/app/outputs/flutter-apk/app-release.apk}
-allowed='android.permission.USE_BIOMETRIC android.permission.USE_FINGERPRINT'
+# Notification permissions: local reminders only (docs/security/security.md).
+allowed='android.permission.USE_BIOMETRIC android.permission.USE_FINGERPRINT android.permission.POST_NOTIFICATIONS android.permission.RECEIVE_BOOT_COMPLETED android.permission.VIBRATE'
 
 if [ ! -f "$apk" ]; then
   echo "APK not found: $apk"

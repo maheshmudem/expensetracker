@@ -19,7 +19,7 @@ class AppDatabase extends _$AppDatabase {
 
   /// Bump on every schema change and add a step to [migration].
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -35,7 +35,39 @@ class AppDatabase extends _$AppDatabase {
           'Please update the app.',
         );
       }
-      // Future migrations go here, one `if (from < N)` block per version.
+      // One `if (from < N)` block per version, in ascending order.
+      if (from < 2) {
+        // Recurring rules first: transactions.recurring_id references it.
+        await m.createTable(recurringRules);
+        await m.addColumn(transactions, transactions.recurringId);
+        await m.createIndex(txRecurringOnce);
+        for (final column in [
+          appSettings.themeMode,
+          appSettings.hideAmounts,
+          appSettings.appLockEnabled,
+          appSettings.budgetAlertsEnabled,
+          appSettings.backupReminderDays,
+          appSettings.quickBallEnabled,
+          appSettings.quickBallSide,
+          appSettings.quickBallYPermille,
+        ]) {
+          await m.addColumn(appSettings, column);
+        }
+        await m.addColumn(userAccount, userAccount.pinHash);
+        await m.createTable(goals);
+        await m.createTable(goalContributions);
+        await m.createIndex(goalContributionsByGoal);
+        await m.createTable(tags);
+        await m.createTable(transactionTags);
+        await m.createIndex(transactionTagsByTag);
+        await m.createTable(attachments);
+        await m.createIndex(attachmentsByTransaction);
+        await m.createTable(templates);
+        // Users who had the biometric lock keep being locked on resume.
+        await customStatement(
+          'UPDATE app_settings SET app_lock_enabled = biometric_enabled',
+        );
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');

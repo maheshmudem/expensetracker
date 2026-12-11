@@ -1,17 +1,20 @@
 import 'package:expensetracker/core/error/result.dart';
 import 'package:expensetracker/core/icons/category_icons.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/features/categories/application/category_providers.dart';
 import 'package:expensetracker/features/categories/domain/category.dart';
 import 'package:expensetracker/presentation/profile_screen/widgets/sheet_frame.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
 import 'package:expensetracker/theme/app_theme.dart';
 import 'package:expensetracker/widget/empty_state_widget.dart';
+import 'package:expensetracker/widget/staggered_entrance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum _CategoryAction { edit, archive }
 
-/// Colours offered for categories, stored as ARGB integers.
+/// User-selectable category swatch colours stored in the database as ARGB ints.
 const List<Color> _palette = [
   AppTheme.catFood,
   AppTheme.catTransport,
@@ -64,11 +67,11 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final categories = ref.watch(allCategoriesProvider(_kind));
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       appBar: AppBar(
         title: const Text('Categories'),
         actions: [
@@ -98,14 +101,16 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   ),
                 ],
                 selected: {_kind},
-                onSelectionChanged: (selection) =>
-                    setState(() => _kind = selection.first),
+                onSelectionChanged: (selection) {
+                  ref.read(hapticsProvider).selection();
+                  setState(() => _kind = selection.first);
+                },
                 style: SegmentedButton.styleFrom(
-                  backgroundColor: AppTheme.surfaceLight,
-                  selectedBackgroundColor: AppTheme.primaryContainer,
-                  selectedForegroundColor: AppTheme.primary,
-                  foregroundColor: theme.colorScheme.onSurfaceVariant,
-                  side: const BorderSide(color: AppTheme.outlineLight),
+                  backgroundColor: colors.surface,
+                  selectedBackgroundColor: colors.brandContainer,
+                  selectedForegroundColor: colors.brand,
+                  foregroundColor: colors.textSecondary,
+                  side: BorderSide(color: colors.outline),
                   textStyle: AppFonts.ibmPlexSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -116,16 +121,18 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           ),
           Expanded(
             child: categories.when(
-              loading: () => const Center(
-                child: CircularProgressIndicator(color: AppTheme.primary),
-              ),
+              loading: () =>
+                  Center(child: CircularProgressIndicator(color: colors.brand)),
               error: (_, _) => Center(
                 child: Text(
                   'Categories could not be loaded.',
-                  style: AppFonts.ibmPlexSans(fontSize: 13),
+                  style: AppFonts.ibmPlexSans(
+                    fontSize: 13,
+                    color: colors.textSecondary,
+                  ),
                 ),
               ),
-              data: (all) => _buildList(theme, all),
+              data: (all) => _buildList(colors, all),
             ),
           ),
         ],
@@ -133,7 +140,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
     );
   }
 
-  Widget _buildList(ThemeData theme, List<Category> all) {
+  Widget _buildList(AppColors colors, List<Category> all) {
     final active = all.where((c) => !c.isArchived).toList();
     final archived = all.where((c) => c.isArchived).toList();
 
@@ -146,7 +153,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           style: AppFonts.ibmPlexSans(
             fontSize: 11,
             height: 1.5,
-            color: theme.colorScheme.onSurfaceVariant,
+            color: colors.textSecondary,
           ),
         ),
         const SizedBox(height: 16),
@@ -162,42 +169,62 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             ),
           ),
         if (active.isNotEmpty) ...[
-          _sectionLabel(theme, 'Active'),
-          const SizedBox(height: 8),
-          _buildGroup(theme, active),
+          StaggeredItem(
+            index: 0,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionLabel(colors, 'Active'),
+                const SizedBox(height: 8),
+                _buildGroup(colors, active),
+              ],
+            ),
+          ),
         ],
         if (archived.isNotEmpty) ...[
           const SizedBox(height: 20),
-          _sectionLabel(theme, 'Archived'),
-          const SizedBox(height: 8),
-          _buildGroup(theme, archived),
+          StaggeredItem(
+            index: 1,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionLabel(colors, 'Archived'),
+                const SizedBox(height: 8),
+                _buildGroup(colors, archived),
+              ],
+            ),
+          ),
         ],
       ],
     );
   }
 
-  Widget _sectionLabel(ThemeData theme, String label) {
-    return Text(
-      label,
-      style: AppFonts.ibmPlexSans(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: theme.colorScheme.onSurfaceVariant,
+  Widget _sectionLabel(AppColors colors, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        label,
+        style: AppFonts.ibmPlexSans(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: colors.textSecondary,
+        ),
       ),
     );
   }
 
-  Widget _buildGroup(ThemeData theme, List<Category> categories) {
+  Widget _buildGroup(AppColors colors, List<Category> categories) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineMuted),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -205,17 +232,17 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
         children: [
           for (final (index, category) in categories.indexed) ...[
             _buildRow(
-              theme,
+              colors,
               category,
               isFirst: index == 0,
               isLast: index == categories.length - 1,
             ),
             if (index != categories.length - 1)
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
                 indent: 66,
-                color: AppTheme.outlineVariantLight,
+                color: colors.outlineMuted,
               ),
           ],
         ],
@@ -224,7 +251,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
   }
 
   Widget _buildRow(
-    ThemeData theme,
+    AppColors colors,
     Category category, {
     required bool isFirst,
     required bool isLast,
@@ -236,7 +263,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: category.color.withValues(alpha: 0.12),
+            color: category.color.withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
@@ -253,7 +280,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
             style: AppFonts.ibmPlexSans(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: theme.colorScheme.onSurface,
+              color: colors.textPrimary,
             ),
           ),
         ),
@@ -264,8 +291,8 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
       key: Key('category_row_${category.id}'),
       onTap: () => _openSheet(category),
       borderRadius: BorderRadius.vertical(
-        top: isFirst ? const Radius.circular(16) : Radius.zero,
-        bottom: isLast ? const Radius.circular(16) : Radius.zero,
+        top: isFirst ? const Radius.circular(20) : Radius.zero,
+        bottom: isLast ? const Radius.circular(20) : Radius.zero,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
@@ -285,7 +312,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                   style: AppFonts.ibmPlexSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.primary,
+                    color: colors.brand,
                   ),
                 ),
               )
@@ -296,7 +323,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen> {
                 icon: Icon(
                   Icons.more_vert_rounded,
                   size: 20,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 ),
                 onSelected: (action) {
                   switch (action) {
@@ -393,6 +420,7 @@ class _CategorySheetState extends ConsumerState<_CategorySheet> {
       });
       return;
     }
+    ref.read(hapticsProvider).success();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     showSnack(
@@ -403,11 +431,11 @@ class _CategorySheetState extends ConsumerState<_CategorySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final appColors = context.colors;
     final isNew = widget.category == null;
     final selectedColor = Color(_colorArgb);
     // A colour saved by an older palette stays selectable.
-    final colors = [
+    final swatches = [
       if (!_palette.any((c) => c.toARGB32() == _colorArgb)) selectedColor,
       ..._palette,
     ];
@@ -443,15 +471,18 @@ class _CategorySheetState extends ConsumerState<_CategorySheet> {
               for (final key in CategoryIcons.keys)
                 InkWell(
                   key: Key('category_icon_$key'),
-                  onTap: () => setState(() => _iconKey = key),
+                  onTap: () {
+                    ref.read(hapticsProvider).selection();
+                    setState(() => _iconKey = key);
+                  },
                   borderRadius: BorderRadius.circular(10),
                   child: Container(
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
                       color: key == _iconKey
-                          ? selectedColor.withValues(alpha: 0.15)
-                          : AppTheme.surfaceVariantLight,
+                          ? selectedColor.withValues(alpha: 0.16)
+                          : appColors.surfaceMuted,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: key == _iconKey
@@ -465,7 +496,7 @@ class _CategorySheetState extends ConsumerState<_CategorySheet> {
                       size: 20,
                       color: key == _iconKey
                           ? selectedColor
-                          : theme.colorScheme.onSurfaceVariant,
+                          : appColors.textSecondary,
                     ),
                   ),
                 ),
@@ -477,10 +508,13 @@ class _CategorySheetState extends ConsumerState<_CategorySheet> {
             spacing: 10,
             runSpacing: 10,
             children: [
-              for (final color in colors)
+              for (final color in swatches)
                 InkWell(
                   key: Key('category_color_${color.toARGB32()}'),
-                  onTap: () => setState(() => _colorArgb = color.toARGB32()),
+                  onTap: () {
+                    ref.read(hapticsProvider).selection();
+                    setState(() => _colorArgb = color.toARGB32());
+                  },
                   customBorder: const CircleBorder(),
                   child: Container(
                     width: 34,
@@ -490,10 +524,10 @@ class _CategorySheetState extends ConsumerState<_CategorySheet> {
                       shape: BoxShape.circle,
                     ),
                     child: color.toARGB32() == _colorArgb
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             size: 18,
-                            color: Colors.white,
+                            color: appColors.onBrand,
                           )
                         : null,
                   ),

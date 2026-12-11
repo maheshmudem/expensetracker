@@ -1,16 +1,21 @@
 import 'package:clock/clock.dart';
 import 'package:expensetracker/core/database/app_database.dart';
+import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/core/time/local_date.dart';
 import 'package:expensetracker/features/accounts/domain/account.dart';
 import 'package:expensetracker/features/budgets/data/drift_budget_repository.dart';
 import 'package:expensetracker/features/budgets/domain/budget.dart';
 import 'package:expensetracker/features/categories/data/drift_category_repository.dart';
 import 'package:expensetracker/features/categories/domain/category.dart';
+import 'package:expensetracker/features/reports/application/report_providers.dart';
 import 'package:expensetracker/features/reports/data/drift_reports_repository.dart';
+import 'package:expensetracker/features/reports/domain/reports.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/feature_builders.dart';
 import '../helpers/test_database.dart';
 
 const _july = YearMonth(2026, 7);
@@ -305,6 +310,68 @@ void main() {
       expect(stats.savedMinor, 74000);
       expect(stats.transactionCount, 3);
       expect(stats.averagePerDayMinor, 1000);
+    });
+
+    test('daily totals, day expense and category spend between', () async {
+      await add(expense(1500, at: DateTime(2026, 7, 26, 9)));
+      await add(
+        expense(
+          2500,
+          categoryId: 'cat_transport',
+          at: DateTime(2026, 7, 26, 12),
+        ),
+      );
+      await add(income(50000, at: DateTime(2026, 7, 26, 14)));
+      await add(transfer(9999, at: DateTime(2026, 7, 26, 15)));
+      await add(expense(700, at: DateTime(2026, 7, 10, 10)));
+      await add(expense(999, at: DateTime(2026, 6, 30, 10)));
+
+      final daily = await reports.watchDailyTotals(_july).first;
+      expect(daily.keys, ['2026-07-10', '2026-07-26']);
+      expect(
+        daily['2026-07-26'],
+        const DayTotals(expenseMinor: 4000, incomeMinor: 50000),
+      );
+      expect(daily['2026-07-26']!.netMinor, 46000);
+      expect(
+        daily['2026-07-26'].hashCode,
+        const DayTotals(expenseMinor: 4000, incomeMinor: 50000).hashCode,
+      );
+
+      expect(await reports.watchDayExpense('2026-07-26').first, 4000);
+      expect(await reports.watchDayExpense('2026-07-25').first, 0);
+
+      final catSpend = await reports
+          .watchCategorySpendBetween('2026-07-01', '2026-07-27')
+          .first;
+      expect(catSpend.toSet(), {
+        const CategorySpend(
+          categoryId: 'cat_food',
+          name: 'Food & Dining',
+          spentMinor: 2200,
+        ),
+        const CategorySpend(
+          categoryId: 'cat_transport',
+          name: 'Transport',
+          spentMinor: 2500,
+        ),
+      });
+
+      await withClock(testClock, () async {
+        final container = ProviderContainer(
+          overrides: [appDatabaseProvider.overrideWithValue(db)],
+        );
+        addTearDown(container.dispose);
+
+        expect(await firstAsyncData(container, todaySpendProvider), 4000);
+        expect(
+          (await firstAsyncData(
+            container,
+            dailyTotalsProvider(_july),
+          ))['2026-07-10']?.expenseMinor,
+          700,
+        );
+      });
     });
   });
 }

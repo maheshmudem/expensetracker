@@ -19,6 +19,14 @@ class DriftSettingsRepository implements SettingsRepository {
     notificationsEnabled: row.notificationsEnabled,
     biometricEnabled: row.biometricEnabled,
     autoLockSeconds: row.autoLockSeconds,
+    themeMode: AppThemeMode.parse(row.themeMode),
+    hideAmounts: row.hideAmounts,
+    appLockEnabled: row.appLockEnabled,
+    budgetAlertsEnabled: row.budgetAlertsEnabled,
+    backupReminderDays: row.backupReminderDays,
+    quickBallEnabled: row.quickBallEnabled,
+    quickBallSide: QuickBallSide.parse(row.quickBallSide),
+    quickBallYPermille: row.quickBallYPermille,
   );
 
   @override
@@ -72,6 +80,76 @@ class DriftSettingsRepository implements SettingsRepository {
       _write(AppSettingsCompanion(notificationsEnabled: Value(enabled)));
 
   @override
-  Future<Result<void>> setBiometricEnabled({required bool enabled}) =>
-      _write(AppSettingsCompanion(biometricEnabled: Value(enabled)));
+  Future<Result<void>> setBiometricEnabled({required bool enabled}) => _write(
+    AppSettingsCompanion(
+      biometricEnabled: Value(enabled),
+      // Biometrics are an unlock method, so they imply the lock itself.
+      appLockEnabled: enabled ? const Value(true) : const Value.absent(),
+    ),
+  );
+
+  @override
+  Future<Result<void>> setAppLockEnabled({required bool enabled}) => _write(
+    AppSettingsCompanion(
+      appLockEnabled: Value(enabled),
+      biometricEnabled: enabled ? const Value.absent() : const Value(false),
+    ),
+  );
+
+  @override
+  Future<Result<void>> setAutoLockSeconds(int seconds) {
+    if (seconds < 0 || seconds > 3600) {
+      return Future.value(
+        const Err(
+          ValidationFailure(
+            'Choose a delay between 0 seconds and 1 hour.',
+            field: 'autoLock',
+          ),
+        ),
+      );
+    }
+    return _write(AppSettingsCompanion(autoLockSeconds: Value(seconds)));
+  }
+
+  @override
+  Future<Result<void>> setThemeMode(AppThemeMode mode) =>
+      _write(AppSettingsCompanion(themeMode: Value(mode.name)));
+
+  @override
+  Future<Result<void>> setHideAmounts({required bool hide}) =>
+      _write(AppSettingsCompanion(hideAmounts: Value(hide)));
+
+  @override
+  Future<Result<void>> setBudgetAlertsEnabled({required bool enabled}) =>
+      _write(AppSettingsCompanion(budgetAlertsEnabled: Value(enabled)));
+
+  @override
+  Future<Result<void>> setBackupReminderDays(int days) {
+    if (days < 0 || days > 365) {
+      return Future.value(
+        const Err(
+          ValidationFailure(
+            'Choose between 0 and 365 days.',
+            field: 'backupReminder',
+          ),
+        ),
+      );
+    }
+    return _write(AppSettingsCompanion(backupReminderDays: Value(days)));
+  }
+
+  @override
+  Future<Result<void>> setQuickBallEnabled({required bool enabled}) =>
+      _write(AppSettingsCompanion(quickBallEnabled: Value(enabled)));
+
+  @override
+  Future<Result<void>> setQuickBallPosition(
+    QuickBallSide side,
+    int yPermille,
+  ) => _write(
+    AppSettingsCompanion(
+      quickBallSide: Value(side.name),
+      quickBallYPermille: Value(yPermille.clamp(0, 1000)),
+    ),
+  );
 }

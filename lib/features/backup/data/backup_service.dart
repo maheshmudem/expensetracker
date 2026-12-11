@@ -64,6 +64,7 @@ class BackupService {
         'To account',
         'Merchant',
         'Note',
+        'Tags',
       ],
       for (final e in entries)
         [
@@ -79,6 +80,7 @@ class BackupService {
           e.transferAccountName ?? '',
           e.merchant ?? '',
           e.note ?? '',
+          e.tags.map((t) => t.name).join(', '),
         ],
     ]);
   }
@@ -305,7 +307,7 @@ class BackupService {
 }
 
 /// Kept in sync with `AppDatabase.schemaVersion`; asserted by a test.
-const int _schemaVersion = 1;
+const int _schemaVersion = 2;
 
 /// Schema version the backup code accepts, exposed for the sync test.
 int get backupSchemaVersion => _schemaVersion;

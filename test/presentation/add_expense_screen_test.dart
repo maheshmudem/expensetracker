@@ -1,14 +1,105 @@
+import 'dart:typed_data';
+
 import 'package:clock/clock.dart';
 import 'package:expensetracker/core/database/app_database.dart';
+import 'package:expensetracker/core/platform/image_gateway.dart';
+import 'package:expensetracker/features/attachments/data/drift_attachment_repository.dart';
+import 'package:expensetracker/features/recurring/data/drift_recurring_repository.dart';
+import 'package:expensetracker/features/recurring/domain/recurring.dart';
+import 'package:expensetracker/features/tags/data/drift_tag_repository.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
+import 'package:expensetracker/presentation/add_expense_screen/add_expense_preset.dart';
 import 'package:expensetracker/presentation/add_expense_screen/add_expense_screen.dart';
 import 'package:expensetracker/presentation/home_screen/home_screen.dart';
+import 'package:expensetracker/widget/app_navigation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/pump_app.dart';
 import '../helpers/test_database.dart';
+
+/// Valid 1×1 PNG for receipt attachment tests.
+final Uint8List _samplePng = Uint8List.fromList([
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x02,
+  0x00,
+  0x00,
+  0x00,
+  0x90,
+  0x77,
+  0x53,
+  0xDE,
+  0x00,
+  0x00,
+  0x00,
+  0x0C,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x08,
+  0xD7,
+  0x63,
+  0xF8,
+  0xCF,
+  0xC0,
+  0x00,
+  0x00,
+  0x03,
+  0x01,
+  0x01,
+  0x00,
+  0x18,
+  0xDD,
+  0x8D,
+  0xB0,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
+]);
+
+/// [ImageGateway] that throws [ImageTooLargeException].
+class _OversizedImageGateway implements ImageGateway {
+  @override
+  Future<PickedImage?> pick(ImageOrigin origin) async {
+    throw const ImageTooLargeException();
+  }
+}
 
 const _amountField = Key('amount_field');
 const _merchantField = Key('merchant_field');
@@ -41,7 +132,7 @@ Future<void> openAddTab(WidgetTester tester) async {
     tester,
     () => tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigation),
         matching: find.text('Add'),
       ),
     ),
@@ -309,7 +400,7 @@ void main() {
       tester,
       () => tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(AppNavigation),
           matching: find.text('Home'),
         ),
       ),
@@ -373,7 +464,7 @@ void main() {
 
     await tapVisible(tester, find.text('Whole Foods'));
     expect(find.text('Edit Transaction'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing, reason: 'full screen');
+    expect(find.byType(AppNavigation), findsNothing, reason: 'full screen');
     expect(fieldText(tester, _amountField), '73.42');
     expect(fieldText(tester, _merchantField), 'Whole Foods');
     expect(fieldText(tester, _noteField), 'Weekly shop');
@@ -466,12 +557,263 @@ void main() {
     // Delete the row behind the app's back, then open it from the stale list.
     final tile = find.text('Whole Foods');
     await tester.ensureVisible(tile);
+    await tester.pump();
     final deleted = await DriftTransactionRepository(db).delete(id);
     expect(deleted.isOk, isTrue);
     await act(tester, () => tester.tap(tile));
 
     expect(find.text('Transaction not found'), findsOneWidget);
     expect(find.byTooltip('Delete'), findsNothing);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets(
+    'creating a transaction with inline tags and receipt saves both to DB',
+    (tester) async {
+      final db = await signedInDatabase();
+      final images = FakeImageGateway()
+        ..toPick = PickedImage(bytes: _samplePng, mimeType: 'image/png');
+      late String existingTagId;
+      await withClock(testClock, () async {
+        existingTagId = (await DriftTagRepository(
+          db,
+        ).create(name: 'Work', colorArgb: 0xFF1565C0)).valueOrNull!;
+      });
+      await pumpApp(tester, db, images: images);
+      await openAddTab(tester);
+
+      await tester.enterText(find.byKey(_amountField), '42.50');
+      await tapVisible(tester, find.text('Food'));
+      await tester.enterText(find.byKey(_merchantField), 'Team Lunch');
+
+      // Select existing tag and create a new tag inline.
+      await tapVisible(tester, find.byKey(Key('tag_option_$existingTagId')));
+      await tapVisible(tester, find.byKey(const Key('add_new_tag_chip')));
+      await tester.enterText(
+        find.byKey(const Key('new_tag_name_field')),
+        'Reimburse',
+      );
+      await act(
+        tester,
+        () => tester.tap(find.byKey(const Key('new_tag_create_btn'))),
+      );
+
+      // Attach a receipt photo from Gallery and open/close full-screen preview.
+      await tapVisible(tester, find.byKey(const Key('receipt_gallery_btn')));
+      expect(images.requests, [ImageOrigin.gallery]);
+      expect(find.byKey(const Key('pending_receipt_0')), findsOneWidget);
+
+      await tapVisible(tester, find.byKey(const Key('pending_receipt_0')));
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await act(tester, () => tester.tap(find.byTooltip('Close')));
+
+      await submit(tester, 'Add Expense');
+      expect(find.text('Expense Added!'), findsOneWidget);
+
+      final row = (await saved(db)).single;
+      expect(row.tags.map((t) => t.name).toSet(), {'Work', 'Reimburse'});
+      expect(row.attachmentCount, 1);
+
+      final attachmentRows = await db.select(db.attachments).get();
+      expect(attachmentRows, hasLength(1));
+      expect(attachmentRows.single.transactionId, row.id);
+      expect(attachmentRows.single.mimeType, 'image/png');
+
+      await disposeApp(tester, db);
+    },
+  );
+
+  testWidgets('oversized receipt shows friendly error snackbar', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    await pumpApp(tester, db, images: _OversizedImageGateway());
+    await openAddTab(tester);
+
+    await tapVisible(tester, find.byKey(const Key('receipt_camera_btn')));
+    expect(find.text('Photo is too large (2 MB max).'), findsOneWidget);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('saving a favourite creates a template in the database', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    final haptics = FakeHaptics();
+    await pumpApp(tester, db, haptics: haptics);
+    await openAddTab(tester);
+
+    await tester.enterText(find.byKey(_amountField), '5.50');
+    await tapVisible(tester, find.text('Food'));
+    await tester.enterText(find.byKey(_merchantField), 'Morning Coffee');
+
+    await act(
+      tester,
+      () => tester.tap(find.byKey(const Key('add_save_favourite'))),
+    );
+    expect(find.text('Save as favourite'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('favourite_name_field')))
+          .controller!
+          .text,
+      'Morning Coffee',
+    );
+    await act(
+      tester,
+      () => tester.tap(find.byKey(const Key('favourite_save_btn'))),
+    );
+
+    expect(find.text('Saved to favourites'), findsOneWidget);
+    expect(haptics.calls, contains('success'));
+
+    final templates = await db.select(db.templates).get();
+    expect(templates, hasLength(1));
+    expect(templates.single.name, 'Morning Coffee');
+    expect(templates.single.amountMinor, 550);
+    expect(templates.single.categoryId, 'cat_food');
+    expect(templates.single.merchant, 'Morning Coffee');
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets('consumes AddExpensePrefill including staged receipt', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    await pumpApp(tester, db);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+    );
+    container
+        .read(addExpensePrefillProvider.notifier)
+        .request(
+          AddExpensePrefill(
+            type: TransactionType.expense,
+            amountMinor: 2999,
+            categoryId: 'cat_shopping',
+            accountId: 'acc_savings',
+            merchant: 'Quick Shop',
+            note: 'From quick add',
+            initialReceipt: PickedImage(
+              bytes: _samplePng,
+              mimeType: 'image/png',
+            ),
+          ),
+        );
+
+    await openAddTab(tester);
+
+    expect(fieldText(tester, _amountField), '29.99');
+    expect(fieldText(tester, _merchantField), 'Quick Shop');
+    expect(fieldText(tester, _noteField), 'From quick add');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('account_picker')),
+        matching: find.text('Savings'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('pending_receipt_0')), findsOneWidget);
+    expect(container.read(addExpensePrefillProvider), isNull);
+
+    await submit(tester, 'Add Expense');
+    expect(find.text('Expense Added!'), findsOneWidget);
+
+    final row = (await saved(db)).single;
+    expect(row.amountMinor, 2999);
+    expect(row.categoryId, 'cat_shopping');
+    expect(row.accountId, 'acc_savings');
+    expect(row.merchant, 'Quick Shop');
+    expect(row.attachmentCount, 1);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets(
+    'creating a recurring transaction via repeat switch saves rule and materializes',
+    (tester) async {
+      final db = await signedInDatabase();
+      await pumpApp(tester, db);
+      await openAddTab(tester);
+
+      await tester.enterText(find.byKey(_amountField), '12.99');
+      await tapVisible(tester, find.text('Bills'));
+      await tester.enterText(find.byKey(_merchantField), 'Music Stream');
+
+      // Enable recurring, switch to Weekly, interval 2, reminder 1 day before.
+      await tapVisible(tester, find.byKey(const Key('add_repeat_switch')));
+      await tapVisible(tester, find.byKey(const Key('repeat_freq_weekly')));
+      await tapVisible(tester, find.byKey(const Key('repeat_interval_inc')));
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('repeat_interval_value')))
+            .data,
+        '2 weeks',
+      );
+      await tapVisible(
+        tester,
+        find.byKey(const Key('repeat_reminder_dropdown')),
+      );
+      await act(tester, () => tester.tap(find.text('1 day before').last));
+
+      await submit(tester, 'Add Expense');
+      expect(find.text('Expense Added!'), findsOneWidget);
+
+      final rules = await DriftRecurringRepository(db).getAll();
+      expect(rules, hasLength(1));
+      final rule = rules.single;
+      expect(rule.merchant, 'Music Stream');
+      expect(rule.amountMinor, 1299);
+      expect(rule.frequency, Frequency.weekly);
+      expect(rule.interval, 2);
+      expect(rule.remindDaysBefore, 1);
+      expect(rule.startDate, '2026-07-26');
+      expect(rule.nextDate, '2026-08-09');
+
+      final rows = await saved(db);
+      expect(rows, hasLength(1));
+      expect(rows.single.recurringId, rule.id);
+      expect(rows.single.merchant, 'Music Stream');
+
+      await disposeApp(tester, db);
+    },
+  );
+
+  testWidgets('edit mode loads existing tags and saved receipt', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    final txId = await seedOne(db, expense(1999, merchant: 'Hardware Store'));
+    late String homeTagId;
+    late String attachmentId;
+    await withClock(testClock, () async {
+      final tagRepo = DriftTagRepository(db);
+      homeTagId = (await tagRepo.create(
+        name: 'Home',
+        colorArgb: 0xFF2E7D32,
+      )).valueOrNull!;
+      await tagRepo.setTagsFor(txId, [homeTagId]);
+      attachmentId = (await DriftAttachmentRepository(
+        db,
+      ).add(txId, _samplePng, 'image/png')).valueOrNull!;
+    });
+    await pumpApp(tester, db);
+
+    await tapVisible(tester, find.text('Hardware Store'));
+    expect(find.text('Edit Transaction'), findsOneWidget);
+    expect(find.byKey(const Key('add_repeat_switch')), findsNothing);
+    expect(find.byKey(Key('saved_receipt_$attachmentId')), findsOneWidget);
+
+    // Unselect the tag and save changes.
+    await tapVisible(tester, find.byKey(Key('tag_option_$homeTagId')));
+    await submit(tester, 'Save Changes');
+
+    final updated = (await saved(db)).single;
+    expect(updated.tags, isEmpty);
 
     await disposeApp(tester, db);
   });

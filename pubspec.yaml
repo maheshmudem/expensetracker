@@ -37,7 +37,11 @@ dependencies:
   fl_chart: ^0.65.0
   sizer: ^2.0.15
   flutter_svg: ^2.0.9
-
+  # Local reminders. Kept on 22.x: 23.x needs Android Gradle plugin 9 / SDK 37.
+  flutter_local_notifications: ^22.3.3
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
+  image_picker: ^1.2.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -30,12 +30,12 @@ stateDiagram-v2
     loading --> startupError: database cannot be opened
     loading --> onboarding: onboarding not seen
     loading --> signedOut: no account or signed out
-    loading --> locked: session remembered and biometric lock on
+    loading --> locked: session remembered and app lock on
     loading --> ready: session remembered
     onboarding --> signedOut: finished or skipped
     signedOut --> ready: register or sign in
     ready --> locked: auto-lock
-    locked --> ready: biometric or password
+    locked --> ready: biometric, PIN or password
     locked --> signedOut: sign out
     ready --> signedOut: sign out
     startupError --> loading: try again, restore or erase
@@ -50,17 +50,17 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> noAccount: no user_account row
     [*] --> signedOut: account exists, is_signed_in false
-    [*] --> unlocked: is_signed_in true, biometric lock off
-    [*] --> locked: is_signed_in true, biometric lock on
+    [*] --> unlocked: is_signed_in true, app lock off
+    [*] --> locked: is_signed_in true, app lock on
     noAccount --> unlocked: register
     signedOut --> unlocked: signIn
     unlocked --> locked: lock
-    locked --> unlocked: unlockWithBiometric or unlockWithPassword
+    locked --> unlocked: unlockWithBiometric, unlockWithPin or unlockWithPassword
     unlocked --> signedOut: signOut
     locked --> signedOut: signOut
 ```
 
-`AuthController.build` waits for `appStartupProvider`, asks the repository for the stored status, and turns a remembered session into `locked` when the biometric lock is enabled. A cold start therefore always asks for biometrics if the lock is on.
+`AuthController.build` waits for `appStartupProvider` (which opens the database, purges old deleted rows, materializes due recurring transactions and schedules local reminders), asks the repository for the stored status, and turns a remembered session into `locked` when `app_lock_enabled` is true. A cold start therefore always locks when app lock is on, whether or not biometrics are enabled.
 
 `lock()` does nothing unless the state is `unlocked`.
 
@@ -113,10 +113,11 @@ sequenceDiagram
     R->>S: start
     S->>DB: open with the stored key, migrate if needed
     S->>DB: purge transactions deleted over 30 days ago
+    S->>DB: materialize due recurring rules & reschedule local reminders
     AC->>DB: read user_account and auth_session
-    alt signed in, biometric lock off
+    alt signed in, app lock off
         AC-->>R: unlocked, go to Home
-    else signed in, biometric lock on
+    else signed in, app lock on
         AC-->>R: locked, go to the lock screen
     else not signed in
         AC-->>R: signedOut, go to Login in Sign-in mode
@@ -170,7 +171,7 @@ Points worth knowing:
   | 9 | 8 min |
   | 10 or more | 15 min |
 
-- The counter and the lockout are shared by `signIn`, `verifyPassword` (unlock with password) and `changePassword`.
+- The counter and the lockout are shared by `signIn`, `verifyPassword`, `verifyPin`, `setPin` and `changePassword`.
 - The lockout compares against the device clock. Changing the clock can end it early (see [../security/threat-model.md](../security/threat-model.md)).
 - There is no password reset. The "Forgot your password?" dialog on the login screen explains that the only ways forward are restoring a backup or reinstalling.
 
@@ -237,8 +238,9 @@ sequenceDiagram
     end
 ```
 
-- `auto_lock_seconds` is 60 by default and there is currently no way to change it.
-- Without the biometric lock, the app never locks itself; the session stays signed in until the user signs out.
+- `auto_lock_seconds` is configurable in Settings › Security (immediately, 30 s, 1, 5 or 15 min; default 60 s).
+- App lock (`app_lock_enabled`) works for every user, with PIN, password or biometrics ([ADR 0012](../adr/0012-app-lock-pin.md)).
+- On resume, if the calendar day changed, due recurring rules are materialized and local reminders are rescheduled.
 - Time is measured from the first `paused` or `hidden` event. `inactive` alone (for example a system dialog) only shows the cover.
 - After unlocking, the user lands on Home, not on the screen they left.
 - The privacy cover is an opaque green screen with a lock icon. It keeps the content out of the iOS app-switcher snapshot. Android uses `FLAG_SECURE` for the same purpose.

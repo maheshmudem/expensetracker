@@ -67,8 +67,17 @@ The header (format version, schema version, creation time, KDF parameters, salt)
 | Threat | Protection |
 |---|---|
 | Content visible in the app switcher | Privacy cover (iOS) and `FLAG_SECURE` (Android) |
-| Someone opening the app after the owner left it | Biometric lock, if enabled: required at cold start and after 60 s in the background |
+| Someone opening the app after the owner left it | App lock (PIN, password or biometrics), if enabled: required at cold start and after the chosen delay in the background (immediately to 15 min) |
 | Password read from the screen | Password fields are obscured by default |
+| Amounts read over the shoulder in public | Privacy mode masks every displayed amount |
+| Reminder text on the lock screen | Notifications never contain amounts and are marked private |
+
+### 4b. Receipt photos
+
+| Threat | Protection |
+|---|---|
+| Photos readable by other apps or file browsers | Stored only as BLOBs in the encrypted database; no files on disk |
+| Huge images filling the database | Downscaled to 1600 px, JPEG quality 70; database `CHECK` rejects anything above 2 MiB |
 
 ### 5. Malicious content in a CSV export
 
@@ -89,8 +98,9 @@ Be honest about these with users and in reviews.
 
 | Situation | Why | Mitigation available |
 |---|---|---|
-| **Unlocked phone, app open or in the background, biometric lock off** | Without the lock the session stays signed in; anyone holding the unlocked phone sees everything | Enable the biometric lock; rely on the device lock |
-| **Rooted or jailbroken device, or malware with live memory access** | While the app runs, the key and the decrypted data are in process memory; root can also query the Keystore as the app. The app does not detect root | None in the app |
+| **Unlocked phone, app open or in the background, app lock off** | Without the lock the session stays signed in; anyone holding the unlocked phone sees everything | Enable the app lock (PIN or biometrics); rely on the device lock |
+| **Rooted or jailbroken device, or malware with live memory access** | While the app runs, the key and the decrypted data are in process memory; root can also query the Keystore as the app. The app only shows a best-effort warning | None in the app beyond the warning |
+| **A guessed 4-digit PIN** | 10,000 combinations; trivial and sequential PINs are refused and the shared lockout slows guessing to hours | Use 6 digits or biometrics |
 | **Forgotten password** | There is no server and no reset. The password hash is the only reference | Restore a backup made earlier (it carries the password of that time), or erase |
 | **Forgotten backup passphrase** | The passphrase is not stored anywhere; the backup cannot be opened | None |
 | **Weak passphrase chosen by the user** | Only the length (10) is enforced. Argon2id slows guessing but cannot save a guessable passphrase from an offline attack | Choose a long passphrase |

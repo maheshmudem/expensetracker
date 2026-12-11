@@ -107,25 +107,42 @@ Code: `AuthRules.lockoutFor` in `lib/features/auth/domain/auth.dart`; `_checkLoc
 | 10 and more | 900 s (cap) |
 
 - State: `user_account.failed_attempts` and `lockout_until` (unix seconds). It survives restarts.
-- Applies to `signIn`, `verifyPassword` (lock screen fallback) and `changePassword`.
+- Applies to `signIn`, `verifyPassword` (lock screen fallback), `verifyPin` (lock screen PIN), `setPin` and `changePassword`. PIN and password share the same counter.
 - During a lockout the attempt is refused before any hashing; the correct password is refused too.
 - A success resets both columns.
 - `signIn` always computes the hash, also for a wrong email, and returns the same failure for both mistakes.
 - The comparison uses the device clock (`clock.now()`). This is a known limit.
 
-## Biometric gating
+## App lock, PIN and biometrics
 
-Code: `lib/core/security/biometric_auth.dart`, `AuthController` and `setBiometricLock` in `auth_providers.dart`, `lib/app.dart`, `lib/presentation/lock_screen/`.
+Code: `lib/core/security/biometric_auth.dart`, `AuthController` and `setBiometricLock` in `auth_providers.dart`, `lib/app.dart`, `lib/presentation/lock_screen/`, `lib/presentation/security_settings_screen/`. Decision: [ADR 0012](../adr/0012-app-lock-pin.md).
 
 | Aspect | Behaviour |
 |---|---|
-| What it protects | The user interface only. No key is bound to the biometric check; the database is already open when the lock screen shows |
-| Prompt | `local_auth` with `biometricOnly: true` and `persistAcrossBackgrounding: true` |
-| Enabling | Requires available biometrics and one successful prompt |
+| What it protects | The user interface only. No key is bound to the PIN or the biometric check; the database is already open when the lock screen shows |
+| Switch | `app_settings.app_lock_enabled`, independent of biometrics. Enabling biometrics enables the lock; disabling the lock disables biometrics |
+| PIN | Optional, 4–6 digits, no repeated or sequential digits. Argon2id in `user_account.pin_hash`; setting it requires the account password |
+| Biometric prompt | `local_auth` with `biometricOnly: true` and `persistAcrossBackgrounding: true`; enabling requires one successful prompt |
 | Cold start | A remembered session starts as `locked` when the lock is enabled |
-| Auto-lock | On resume, if the app was paused or hidden for at least `auto_lock_seconds` (60, not configurable yet) |
+| Auto-lock | On resume, if the app was paused or hidden for at least `auto_lock_seconds` (Immediately, 30 s, 1, 5 or 15 min) |
 | Fallback | Account password through `verifyPassword`, with the lockout above |
 | Errors | Any plugin error counts as "not passed" and is logged by type only |
+
+## Privacy mode
+
+`app_settings.hide_amounts` makes `moneyFormatterProvider` return a formatter that masks every displayed amount (`$••••`). `formatPlain`, used by input fields and the CSV export, is never masked. Toggle: the eye on the Home balance card and Settings › Security.
+
+## Device integrity warning
+
+`lib/core/security/device_integrity.dart` calls native heuristics (method channel `expensetracker/device_integrity`): known `su` paths, `test-keys` builds and root-manager packages on Android; jailbreak paths and a write outside the sandbox on iOS. The result only shows a dismissible warning. It never blocks the app, because such checks can be bypassed and can misfire.
+
+## Local notifications
+
+Decision: [ADR 0013](../adr/0013-local-notifications.md). Reminders are planned on the device and scheduled inexactly. Texts never contain amounts, and notifications are `private` (the lock screen hides their content).
+
+## Receipt photos
+
+Decision: [ADR 0014](../adr/0014-attachments-in-db.md). Photos are BLOBs in the encrypted database (max 2 MiB, JPEG/PNG), so they are encrypted at rest and included in backups. No copies are kept in the file system.
 
 ## Backups
 
@@ -163,7 +180,7 @@ Code: `lib/core/logging/app_logger.dart`.
 
 | File | Setting | Effect |
 |---|---|---|
-| `android/app/src/main/AndroidManifest.xml` | Only `USE_BIOMETRIC` is requested | No `INTERNET` permission in release builds. (The debug and profile manifests add `INTERNET` for the Flutter tooling) |
+| `android/app/src/main/AndroidManifest.xml` | `USE_BIOMETRIC`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` are requested | No `INTERNET` permission in release builds. (The debug and profile manifests add `INTERNET` for the Flutter tooling) |
 | same | `android:allowBackup="false"` | No Auto Backup, no `adb backup` |
 | same | `android:fullBackupContent="@xml/backup_rules"` | Android 11 and older: every domain excluded |
 | same | `android:dataExtractionRules="@xml/data_extraction_rules"` | Android 12+: every domain excluded from cloud backup and device transfer |
@@ -176,7 +193,7 @@ Code: `lib/core/logging/app_logger.dart`.
 
 | File | Setting | Effect |
 |---|---|---|
-| `ios/Runner/Info.plist` | `NSFaceIDUsageDescription` | Required for Face ID |
+| `ios/Runner/Info.plist` | `NSFaceIDUsageDescription`, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription` | Required for Face ID and receipt photos |
 | `lib/core/security/secure_store.dart` | Keychain accessibility `first_unlock_this_device` | Key stays on the device |
 | `lib/app.dart` | `_PrivacyCover` while the app is inactive, paused or hidden | Content is not in the app-switcher snapshot |
 
@@ -195,7 +212,7 @@ No further iOS hardening (for example file protection classes or excluding the d
 | gitleaks | CI `security` job (full history); pre-commit hook on staged changes when installed | Committed secrets: API keys, tokens, private keys |
 | OSV-Scanner | CI `security` job, on `pubspec.lock` | Dependencies with published vulnerabilities |
 | `tool/forbidden_patterns.sh` | CI `quality` job; pre-commit hook | `print`/`debugPrint`, SQL statement logging, hard-coded database key, `double` parsing of money, `DateTime.now()`, network clients, `shared_preferences`, a committed `env.json` or `.env` |
-| `tool/check_apk_permissions.sh` | CI `build-android` job, on the built release APK | Any permission outside the allow list (`USE_BIOMETRIC`, `USE_FINGERPRINT`), in particular `INTERNET` added by a plugin through manifest merging |
+| `tool/check_apk_permissions.sh` | CI `build-android` job, on the built release APK | Any permission outside the allow list (`USE_BIOMETRIC`, `USE_FINGERPRINT`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE`), in particular `INTERNET` added by a plugin through manifest merging |
 | `test/architecture/import_rules_test.dart` | Every `flutter test` | UI code importing the database, secure storage, hashing or biometrics directly; domain code depending on Flutter or Drift; relative imports that would hide such violations; `double` money fields |
 | Release-signing guard | Gradle, on every release build | A release signed with the debug key |
 | `applyKey` cipher check | App start, every connection | A build without database encryption |
@@ -219,6 +236,9 @@ Permissions in use:
 |---|---|---|
 | `android.permission.USE_BIOMETRIC` | The app manifest | Biometric unlock through `local_auth` |
 | `android.permission.USE_FINGERPRINT` | Allowed by the gate, not declared by the app | Legacy fingerprint permission that the biometric plugin may merge in |
+| `android.permission.POST_NOTIFICATIONS` | The app manifest (and `flutter_local_notifications`) | Local reminders; asked at runtime on Android 13+ |
+| `android.permission.RECEIVE_BOOT_COMPLETED` | The app manifest | Restore scheduled reminders after a reboot |
+| `android.permission.VIBRATE` | Merged by `flutter_local_notifications` | Notification vibration |
 
 ## Release checklist
 

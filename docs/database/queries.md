@@ -25,6 +25,46 @@ Every query on `transactions` filters `deleted_at IS NULL`, except the two usage
 
 ## Named queries
 
+### `dailyTotals` (v2)
+
+| | |
+|---|---|
+| Returns | One row per day with income or expenses: `day`, `expense_minor`, `income_minor`, ordered by day |
+| Parameters | `fromDate`, `toDateExclusive` (half-open) |
+| Used by | `DriftReportsRepository.watchDailyTotals(month)` → `dailyTotalsProvider` → calendar heat map |
+
+### `categorySpendBetween` (v2)
+
+| | |
+|---|---|
+| Returns | Expense totals grouped by category in a half-open range |
+| Parameters | `fromDate`, `toDateExclusive` |
+| Used by | `insightsProvider` to compare this month-to-date against the same days last month |
+
+### `goalsWithSaved` (v2)
+
+| | |
+|---|---|
+| Returns | Every goal plus `saved_minor` = sum of its `goal_contributions` |
+| Parameters | none |
+| Used by | `DriftGoalRepository.watchGoals` → `goalsProvider`, `goalsSummaryProvider` |
+
+### `topCategories` (v2)
+
+| | |
+|---|---|
+| Returns | Up to `:maxRows` active categories of `:kind`, most used since `:since` first |
+| Parameters | `kind`, `since` (`YYYY-MM-DD`), `maxRows` |
+| Used by | `topCategoriesProvider` → Quick Add chips |
+
+### `tagsForTransactions` and `attachmentCounts` (v2)
+
+| | |
+|---|---|
+| Returns | Tags and receipt photo counts for a page of transaction ids in one query each |
+| Parameters | `ids` |
+| Used by | `DriftTransactionRepository.watch` and `getById` |
+
 ### `accountBalances`
 
 | | |

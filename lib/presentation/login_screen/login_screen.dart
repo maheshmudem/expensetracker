@@ -1,7 +1,9 @@
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/features/auth/application/auth_providers.dart';
 import 'package:expensetracker/features/auth/domain/auth.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -45,9 +47,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
     _slideAnimation =
         Tween<Offset>(begin: const Offset(0, 0.06), end: Offset.zero).animate(
-          CurvedAnimation(parent: _slideController, curve: Curves.easeOutCubic),
+          CurvedAnimation(parent: _slideController, curve: AppMotion.standard),
         );
-    _slideController.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final motion = AppMotion.of(context);
+    _slideController.duration = motion.medium;
+    if (!motion.enabled) {
+      _slideController.value = 1;
+    } else if (_slideController.status == AnimationStatus.dismissed) {
+      _slideController.forward();
+    }
   }
 
   @override
@@ -61,13 +74,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   void _toggleMode() {
+    ref.read(hapticsProvider).selection();
     setState(() {
       _isRegisterMode = !_isRegisterMode;
       _errorText = null;
       _formKey.currentState?.reset();
     });
-    _slideController.reset();
-    _slideController.forward();
+    if (AppMotion.of(context).enabled) {
+      _slideController.reset();
+      _slideController.forward();
+    } else {
+      _slideController.value = 1;
+    }
   }
 
   Future<void> _submit() async {
@@ -99,58 +117,66 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   void _showForgotPassword() {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Forgot your password?',
-          style: AppFonts.ibmPlexSans(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
+      builder: (ctx) {
+        final colors = ctx.colors;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
           ),
-        ),
-        content: Text(
-          'Your account and data exist only on this device, so the password '
-          'cannot be reset by email. If you made a backup, reinstall the app '
-          'and restore it with your backup passphrase. Otherwise the only way '
-          'forward is to reinstall the app and start again.',
-          style: AppFonts.ibmPlexSans(
-            fontSize: 14,
-            height: 1.5,
-            color: const Color(0xFF555555),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(
-              'OK',
-              style: AppFonts.ibmPlexSans(
-                fontWeight: FontWeight.w600,
-                color: AppTheme.primary,
-              ),
+          title: Text(
+            'Forgot your password?',
+            style: AppFonts.ibmPlexSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
-        ],
-      ),
+          content: Text(
+            'Your account and data exist only on this device, so the password '
+            'cannot be reset by email. If you made a backup, reinstall the app '
+            'and restore it with your backup passphrase. Otherwise the only way '
+            'forward is to reinstall the app and start again.',
+            style: AppFonts.ibmPlexSans(
+              fontSize: 14,
+              height: 1.5,
+              color: colors.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'OK',
+                style: AppFonts.ibmPlexSans(
+                  fontWeight: FontWeight.w600,
+                  color: colors.brand,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       body: Stack(
         children: [
-          // Top green header
+          // Top green gradient header
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             child: Container(
               height: 240,
-              decoration: const BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                gradient: colors.heroGradient,
+                borderRadius: const BorderRadius.only(
                   bottomLeft: Radius.circular(36),
                   bottomRight: Radius.circular(36),
                 ),
@@ -165,7 +191,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       height: 160,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withAlpha(18),
+                        color: colors.onBrand.withValues(alpha: 0.08),
                       ),
                     ),
                   ),
@@ -177,7 +203,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       height: 120,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withAlpha(13),
+                        color: colors.onBrand.withValues(alpha: 0.06),
                       ),
                     ),
                   ),
@@ -191,12 +217,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: colors.onBrand,
                               borderRadius: BorderRadius.circular(14),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.account_balance_wallet_rounded,
-                              color: AppTheme.primary,
+                              color: colors.heroStart,
                               size: 26,
                             ),
                           ),
@@ -206,7 +232,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             style: AppFonts.ibmPlexSans(
                               fontSize: 26,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: colors.onBrand,
                               letterSpacing: -0.3,
                             ),
                           ),
@@ -217,7 +243,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 : 'Sign in to your ExpenseTracker account',
                             style: AppFonts.ibmPlexSans(
                               fontSize: 13,
-                              color: Colors.white.withAlpha(191),
+                              color: colors.onBrand.withValues(alpha: 0.78),
                             ),
                           ),
                         ],
@@ -237,11 +263,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 position: _slideAnimation,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: colors.outlineMuted),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withAlpha(18),
+                        color: colors.shadow,
                         blurRadius: 24,
                         offset: const Offset(0, 8),
                       ),
@@ -256,22 +283,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         // Mode tabs
                         Container(
                           decoration: BoxDecoration(
-                            color: AppTheme.surfaceVariantLight,
+                            color: colors.surfaceMuted,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           padding: const EdgeInsets.all(4),
                           child: Row(
                             children: [
-                              _buildTab('Sign In', !_isRegisterMode),
-                              _buildTab('Register', _isRegisterMode),
+                              _buildTab(
+                                colors,
+                                motion,
+                                'Sign In',
+                                !_isRegisterMode,
+                              ),
+                              _buildTab(
+                                colors,
+                                motion,
+                                'Register',
+                                _isRegisterMode,
+                              ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 24),
                         if (_isRegisterMode) ...[
-                          _buildLabel('Full Name'),
+                          _buildLabel(colors, 'Full Name'),
                           const SizedBox(height: 8),
                           _buildTextField(
+                            colors,
                             controller: _nameController,
                             hint: 'John Doe',
                             icon: Icons.person_outline_rounded,
@@ -279,9 +317,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           ),
                           const SizedBox(height: 16),
                         ],
-                        _buildLabel('Email Address'),
+                        _buildLabel(colors, 'Email Address'),
                         const SizedBox(height: 8),
                         _buildTextField(
+                          colors,
                           controller: _emailController,
                           hint: 'you@example.com',
                           icon: Icons.email_outlined,
@@ -289,9 +328,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           validator: AuthRules.validateEmail,
                         ),
                         const SizedBox(height: 16),
-                        _buildLabel('Password'),
+                        _buildLabel(colors, 'Password'),
                         const SizedBox(height: 8),
                         _buildTextField(
+                          colors,
                           controller: _passwordController,
                           hint: '••••••••',
                           icon: Icons.lock_outline_rounded,
@@ -302,7 +342,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   ? Icons.visibility_outlined
                                   : Icons.visibility_off_outlined,
                               size: 20,
-                              color: const Color(0xFF888888),
+                              color: colors.textSecondary,
                             ),
                             onPressed: () => setState(
                               () => _obscurePassword = !_obscurePassword,
@@ -319,9 +359,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         ),
                         if (_isRegisterMode) ...[
                           const SizedBox(height: 16),
-                          _buildLabel('Confirm Password'),
+                          _buildLabel(colors, 'Confirm Password'),
                           const SizedBox(height: 8),
                           _buildTextField(
+                            colors,
                             controller: _confirmPasswordController,
                             hint: '••••••••',
                             icon: Icons.lock_outline_rounded,
@@ -332,7 +373,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     ? Icons.visibility_outlined
                                     : Icons.visibility_off_outlined,
                                 size: 20,
-                                color: const Color(0xFF888888),
+                                color: colors.textSecondary,
                               ),
                               onPressed: () => setState(
                                 () => _obscureConfirm = !_obscureConfirm,
@@ -365,7 +406,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 style: AppFonts.ibmPlexSans(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
-                                  color: AppTheme.primary,
+                                  color: colors.brand,
                                 ),
                               ),
                             ),
@@ -377,7 +418,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             width: double.infinity,
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: AppTheme.errorContainer.withAlpha(90),
+                              color: colors.dangerContainer,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
@@ -385,7 +426,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                               style: AppFonts.ibmPlexSans(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
-                                color: AppTheme.error,
+                                color: colors.danger,
                               ),
                             ),
                           ),
@@ -397,20 +438,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           child: ElevatedButton(
                             onPressed: _isLoading ? null : _submit,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.primary,
-                              foregroundColor: Colors.white,
+                              backgroundColor: colors.brandStrong,
+                              foregroundColor: colors.onBrand,
                               elevation: 0,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
                             child: _isLoading
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 22,
                                     height: 22,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.5,
-                                      color: Colors.white,
+                                      color: colors.onBrand,
                                     ),
                                   )
                                 : Text(
@@ -435,7 +476,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     : "Don't have an account? ",
                                 style: AppFonts.ibmPlexSans(
                                   fontSize: 13,
-                                  color: const Color(0xFF888888),
+                                  color: colors.textSecondary,
                                 ),
                                 children: [
                                   TextSpan(
@@ -445,7 +486,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     style: AppFonts.ibmPlexSans(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: AppTheme.primary,
+                                      color: colors.brand,
                                     ),
                                   ),
                                 ],
@@ -457,10 +498,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.lock_outline_rounded,
                               size: 14,
-                              color: Color(0xFF999999),
+                              color: colors.textTertiary,
                             ),
                             const SizedBox(width: 6),
                             Flexible(
@@ -469,7 +510,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                 textAlign: TextAlign.center,
                                 style: AppFonts.ibmPlexSans(
                                   fontSize: 12,
-                                  color: const Color(0xFF999999),
+                                  color: colors.textTertiary,
                                 ),
                               ),
                             ),
@@ -487,7 +528,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildTab(String label, bool isActive) {
+  Widget _buildTab(
+    AppColors colors,
+    AppMotion motion,
+    String label,
+    bool isActive,
+  ) {
     return Expanded(
       child: GestureDetector(
         onTap: () {
@@ -495,15 +541,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           _toggleMode();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
+          duration: motion.short,
+          curve: AppMotion.standard,
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: isActive ? Colors.white : Colors.transparent,
+            color: isActive ? colors.surfaceRaised : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
             boxShadow: isActive
                 ? [
                     BoxShadow(
-                      color: Colors.black.withAlpha(15),
+                      color: colors.shadow.withValues(alpha: 0.12),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),
@@ -516,7 +563,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             style: AppFonts.ibmPlexSans(
               fontSize: 14,
               fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-              color: isActive ? AppTheme.primary : const Color(0xFF888888),
+              color: isActive ? colors.brand : colors.textSecondary,
             ),
           ),
         ),
@@ -524,18 +571,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  Widget _buildLabel(String text) {
+  Widget _buildLabel(AppColors colors, String text) {
     return Text(
       text,
       style: AppFonts.ibmPlexSans(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: const Color(0xFF444444),
+        color: colors.textSecondary,
       ),
     );
   }
 
-  Widget _buildTextField({
+  Widget _buildTextField(
+    AppColors colors, {
     required TextEditingController controller,
     required String hint,
     required IconData icon,
@@ -549,28 +597,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       obscureText: obscure,
       keyboardType: keyboardType,
       validator: validator,
-      style: AppFonts.ibmPlexSans(fontSize: 14, color: const Color(0xFF1A1A1A)),
+      style: AppFonts.ibmPlexSans(fontSize: 14, color: colors.textPrimary),
       decoration: InputDecoration(
         hintText: hint,
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF888888)),
+        prefixIcon: Icon(icon, size: 20, color: colors.textSecondary),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: AppTheme.surfaceVariantLight,
+        fillColor: colors.surfaceMuted,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFEEEEEE), width: 1),
+          borderSide: BorderSide(color: colors.outline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppTheme.primary, width: 1.5),
+          borderSide: BorderSide(color: colors.brand, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppTheme.error, width: 1),
+          borderSide: BorderSide(color: colors.danger),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,

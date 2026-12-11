@@ -4,8 +4,13 @@ import 'package:clock/clock.dart';
 import 'package:expensetracker/app.dart';
 import 'package:expensetracker/core/database/app_database.dart';
 import 'package:expensetracker/core/platform/file_gateway.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
+import 'package:expensetracker/core/platform/image_gateway.dart';
+import 'package:expensetracker/core/platform/notification_gateway.dart';
+import 'package:expensetracker/core/platform/planned_reminder.dart';
 import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/core/security/biometric_auth.dart';
+import 'package:expensetracker/core/security/device_integrity.dart';
 import 'package:expensetracker/core/security/password_hasher.dart';
 import 'package:expensetracker/features/auth/data/drift_auth_repository.dart';
 import 'package:expensetracker/features/settings/data/drift_settings_repository.dart';
@@ -74,6 +79,83 @@ class FakeFileGateway implements FileGateway {
   Future<File?> pickFile() async => toPick;
 }
 
+/// [NotificationGateway] that records what would have been shown.
+class FakeNotificationGateway implements NotificationGateway {
+  /// Answer of [requestPermission].
+  bool grant = true;
+
+  /// The last list passed to [scheduleAll].
+  List<PlannedReminder> scheduled = const [];
+
+  /// Reminders passed to [showNow], in order.
+  final List<PlannedReminder> shown = [];
+
+  /// Number of [scheduleAll] calls.
+  int scheduleCalls = 0;
+
+  @override
+  Future<bool> requestPermission() async => grant;
+
+  @override
+  Future<void> scheduleAll(List<PlannedReminder> reminders) async {
+    scheduleCalls++;
+    scheduled = List.of(reminders);
+  }
+
+  @override
+  Future<void> showNow(PlannedReminder reminder) async => shown.add(reminder);
+
+  @override
+  Future<void> cancelAll() async {
+    scheduled = const [];
+  }
+}
+
+/// [ImageGateway] that returns a scripted image.
+class FakeImageGateway implements ImageGateway {
+  /// Image returned by [pick]; `null` simulates cancelling.
+  PickedImage? toPick;
+
+  /// Origins requested, in order.
+  final List<ImageOrigin> requests = [];
+
+  @override
+  Future<PickedImage?> pick(ImageOrigin origin) async {
+    requests.add(origin);
+    return toPick;
+  }
+}
+
+/// [DeviceIntegrity] with a scripted answer.
+class FakeDeviceIntegrity implements DeviceIntegrity {
+  /// Creates the fake.
+  FakeDeviceIntegrity({this.compromised = false});
+
+  /// Answer of [isCompromised].
+  bool compromised;
+
+  @override
+  Future<bool> isCompromised() async => compromised;
+}
+
+/// [Haptics] that counts calls.
+class FakeHaptics implements Haptics {
+  /// Names of the calls, in order.
+  final List<String> calls = [];
+
+  @override
+  void selection() => calls.add('selection');
+
+  @override
+  void light() => calls.add('light');
+
+  @override
+  void success() => calls.add('success');
+
+  @override
+  void warning() => calls.add('warning');
+}
+
 /// An in-memory database where onboarding is done and "Alex Morgan" is
 /// registered and signed in, so the app starts on Home.
 Future<AppDatabase> signedInDatabase() async {
@@ -96,6 +178,10 @@ Future<void> pumpApp(
   List<Override> overrides = const [],
   BiometricAuth? biometric,
   FileGateway? files,
+  NotificationGateway? notifications,
+  ImageGateway? images,
+  DeviceIntegrity? integrity,
+  Haptics? haptics,
   Object? openError,
 }) async {
   tester.view.physicalSize = const Size(1170, 2532);
@@ -118,6 +204,14 @@ Future<void> pumpApp(
             biometric ?? FakeBiometricAuth(),
           ),
           fileGatewayProvider.overrideWithValue(files ?? FakeFileGateway()),
+          notificationGatewayProvider.overrideWithValue(
+            notifications ?? FakeNotificationGateway(),
+          ),
+          imageGatewayProvider.overrideWithValue(images ?? FakeImageGateway()),
+          deviceIntegrityProvider.overrideWithValue(
+            integrity ?? FakeDeviceIntegrity(),
+          ),
+          hapticsProvider.overrideWithValue(haptics ?? FakeHaptics()),
           splashAnimationProvider.overrideWithValue(false),
           ...overrides,
         ],

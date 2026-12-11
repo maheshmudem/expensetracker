@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:expensetracker/core/icons/category_icons.dart';
 import 'package:expensetracker/core/money/money_formatter.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/core/time/local_date.dart';
 import 'package:expensetracker/features/accounts/application/account_providers.dart';
@@ -9,14 +10,18 @@ import 'package:expensetracker/features/accounts/domain/account.dart';
 import 'package:expensetracker/features/categories/application/category_providers.dart';
 import 'package:expensetracker/features/categories/domain/category.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/features/tags/application/tag_providers.dart';
+import 'package:expensetracker/features/tags/domain/tag.dart';
 import 'package:expensetracker/features/transactions/application/transaction_providers.dart';
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
+import 'package:expensetracker/presentation/transactions_screen/widgets/calendar_view_widget.dart';
 import 'package:expensetracker/presentation/transactions_screen/widgets/filter_widgets.dart';
 import 'package:expensetracker/routes/app_routes.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:expensetracker/widget/empty_state_widget.dart';
 import 'package:expensetracker/widget/loading_skeleton_widget.dart';
+import 'package:expensetracker/widget/staggered_entrance.dart';
 import 'package:expensetracker/widget/transaction_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +30,9 @@ import 'package:intl/intl.dart';
 
 /// Choices of the date-range sheet.
 enum _DatePreset { thisMonth, lastMonth, last30Days, custom }
+
+/// Display mode of the history screen.
+enum _TransactionsView { list, calendar }
 
 /// Full transaction history with search, filters, swipe-to-delete and
 /// "load more" pagination.
@@ -44,6 +52,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   /// Rows swiped away that the list stream has not removed yet.
   final Set<String> _dismissed = {};
+
+  _TransactionsView _view = _TransactionsView.list;
 
   @override
   void dispose() {
@@ -81,6 +91,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ref.read(transactionFilterProvider.notifier).set(filter);
 
   void _setType(TransactionType? type) {
+    ref.read(hapticsProvider).selection();
     final filter = ref.read(transactionFilterProvider);
     _setFilter(
       type == null
@@ -115,6 +126,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ],
     );
     if (choice == null || !mounted) return;
+    ref.read(hapticsProvider).selection();
     final filter = ref.read(transactionFilterProvider);
     final id = choice.value;
     _setFilter(
@@ -140,12 +152,38 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ],
     );
     if (choice == null || !mounted) return;
+    ref.read(hapticsProvider).selection();
     final filter = ref.read(transactionFilterProvider);
     final id = choice.value;
     _setFilter(
       id == null
           ? filter.copyWith(clearAccount: true)
           : filter.copyWith(accountId: id),
+    );
+  }
+
+  Future<void> _pickTag(List<Tag> tags) async {
+    final choice = await showFilterSheet<String>(
+      context,
+      title: 'Tag',
+      selected: ref.read(transactionFilterProvider).tagId,
+      options: [
+        const FilterSheetOption(null, 'All tags'),
+        for (final tag in tags)
+          FilterSheetOption(
+            tag.id,
+            tag.name,
+            icon: Icons.label_outline_rounded,
+            color: tag.color,
+          ),
+      ],
+    );
+    if (choice == null || !mounted) return;
+    ref.read(hapticsProvider).selection();
+    final filter = ref.read(transactionFilterProvider);
+    final id = choice.value;
+    _setFilter(
+      id == null ? filter.copyWith(clearTag: true) : filter.copyWith(tagId: id),
     );
   }
 
@@ -167,12 +205,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final preset = choice.value;
     if (preset == null) {
+      ref.read(hapticsProvider).selection();
       _setFilter(
         ref.read(transactionFilterProvider).copyWith(clearDates: true),
       );
       return;
     }
     if (preset != _DatePreset.custom) {
+      ref.read(hapticsProvider).selection();
       final (from, to) = _rangeOf(preset, today);
       _setFilter(
         ref
@@ -203,6 +243,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       initialDateRange: initial,
     );
     if (picked == null || !mounted) return;
+    ref.read(hapticsProvider).selection();
     _setFilter(
       ref
           .read(transactionFilterProvider)
@@ -269,6 +310,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   // ── Row actions ───────────────────────────────────────────────────────
 
   Future<void> _delete(TransactionEntry entry) async {
+    ref.read(hapticsProvider).warning();
     setState(() => _dismissed.add(entry.id));
     final messenger = ScaffoldMessenger.of(context);
     final repository = ref.read(transactionRepositoryProvider);
@@ -322,6 +364,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.colors;
     final money = ref.watch(moneyFormatterProvider);
     final today = ref.watch(todayProvider);
     final filter = ref.watch(transactionFilterProvider);
@@ -334,6 +377,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ref.watch(categoriesProvider(CategoryKind.income)).value ??
         const <Category>[];
     final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
+    final tags = ref.watch(tagsProvider).value ?? const <Tag>[];
 
     // Forget swiped rows once the stream no longer contains them.
     ref.listen(transactionListProvider, (_, next) {
@@ -351,7 +395,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         _searchController.text.isNotEmpty;
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
@@ -361,91 +405,105 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               : context.go(AppRoutes.homeScreen),
         ),
         title: const Text('Transactions'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: _ViewToggle(
+              selected: _view,
+              onSelected: (next) {
+                if (next == _view) return;
+                ref.read(hapticsProvider).selection();
+                setState(() => _view = next);
+              },
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: _buildSearchField(theme),
-            ),
-            _buildFilterBar(
-              filter: filter,
-              today: today,
-              expenseCategories: expenseCategories,
-              incomeCategories: incomeCategories,
-              accounts: accounts,
-            ),
-            _buildSummary(
-              theme: theme,
-              money: money,
-              rows: listAsync.value,
-              pageSize: pageSize,
-              isFiltering: isFiltering,
-            ),
-            Expanded(
-              child: listAsync.when(
-                skipLoadingOnReload: true,
-                skipLoadingOnRefresh: true,
-                loading: () => const _LoadingList(),
-                error: (_, _) => _buildError(theme),
-                data: (rows) => _buildData(
-                  theme: theme,
-                  money: money,
-                  today: today,
-                  rows: rows,
-                  hasMore: rows.length >= pageSize,
-                  isReloading: listAsync.isLoading,
-                  pageSize: pageSize,
-                  isFiltering: isFiltering,
-                ),
+        child: _view == _TransactionsView.calendar
+            ? const CalendarViewWidget()
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                    child: _buildSearchField(colors),
+                  ),
+                  _buildFilterBar(
+                    filter: filter,
+                    today: today,
+                    expenseCategories: expenseCategories,
+                    incomeCategories: incomeCategories,
+                    accounts: accounts,
+                    tags: tags,
+                  ),
+                  _buildSummary(
+                    colors: colors,
+                    money: money,
+                    rows: listAsync.value,
+                    pageSize: pageSize,
+                    isFiltering: isFiltering,
+                  ),
+                  Expanded(
+                    child: listAsync.when(
+                      skipLoadingOnReload: true,
+                      skipLoadingOnRefresh: true,
+                      loading: () => const _LoadingList(),
+                      error: (_, _) => _buildError(theme, colors),
+                      data: (rows) => _buildData(
+                        theme: theme,
+                        colors: colors,
+                        money: money,
+                        today: today,
+                        rows: rows,
+                        hasMore: rows.length >= pageSize,
+                        isReloading: listAsync.isLoading,
+                        pageSize: pageSize,
+                        isFiltering: isFiltering,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
 
-  Widget _buildSearchField(ThemeData theme) {
+  Widget _buildSearchField(AppColors colors) {
     OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: color, width: width),
     );
     return TextField(
       controller: _searchController,
       onChanged: _onSearchChanged,
       textInputAction: TextInputAction.search,
-      style: AppFonts.ibmPlexSans(
-        fontSize: 15,
-        color: theme.colorScheme.onSurface,
-      ),
+      style: AppFonts.ibmPlexSans(fontSize: 15, color: colors.textPrimary),
       decoration: InputDecoration(
         hintText: 'Search merchant, note or category',
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search_rounded,
           size: 20,
-          color: Color(0xFF777777),
+          color: colors.textSecondary,
         ),
         suffixIcon: _searchController.text.isEmpty
             ? null
             : IconButton(
                 icon: const Icon(Icons.close_rounded, size: 20),
                 tooltip: 'Clear search',
-                color: const Color(0xFF777777),
+                color: colors.textSecondary,
                 onPressed: _clearSearch,
               ),
         filled: true,
-        fillColor: AppTheme.surfaceLight,
+        fillColor: colors.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 14,
         ),
-        border: border(AppTheme.outlineLight, 1),
-        enabledBorder: border(AppTheme.outlineLight, 1),
-        focusedBorder: border(AppTheme.primary, 2),
+        border: border(colors.outline, 1),
+        enabledBorder: border(colors.outline, 1),
+        focusedBorder: border(colors.brand, 2),
       ),
     );
   }
@@ -456,6 +514,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     required List<Category> expenseCategories,
     required List<Category> incomeCategories,
     required List<Account> accounts,
+    required List<Tag> tags,
   }) {
     String? categoryName;
     for (final category in [...expenseCategories, ...incomeCategories]) {
@@ -464,6 +523,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     String? accountName;
     for (final account in accounts) {
       if (account.id == filter.accountId) accountName = account.name;
+    }
+    String? tagName;
+    for (final tag in tags) {
+      if (tag.id == filter.tagId) tagName = tag.name;
     }
     final hasDates = filter.fromDate != null || filter.toDate != null;
 
@@ -504,6 +567,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             onTap: () => _pickAccount(accounts),
           ),
           FilterPill(
+            key: const Key('tag_chip'),
+            label: filter.tagId == null ? 'Tag' : tagName ?? 'Tag',
+            icon: Icons.label_outline_rounded,
+            selected: filter.tagId != null,
+            opensSheet: true,
+            onTap: () => _pickTag(tags),
+          ),
+          FilterPill(
             key: const Key('date_chip'),
             label: _dateChipLabel(filter, today),
             icon: Icons.calendar_today_outlined,
@@ -516,7 +587,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  Widget _buildError(ThemeData theme) {
+  Widget _buildError(ThemeData theme, AppColors colors) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -526,7 +597,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             Text(
               'Could not load your transactions.',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.textSecondary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -541,7 +612,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
-  Widget _buildEmpty(ThemeData theme, {required bool isFiltering}) {
+  Widget _buildEmpty(
+    ThemeData theme,
+    AppColors colors, {
+    required bool isFiltering,
+  }) {
     if (!isFiltering) {
       return Center(
         child: SingleChildScrollView(
@@ -566,13 +641,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             Icon(
               Icons.search_off_rounded,
               size: 72,
-              color: theme.colorScheme.outline,
+              color: colors.textTertiary,
             ),
             const SizedBox(height: 16),
             Text(
               'No transactions match',
               style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
+                color: colors.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -580,7 +655,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             Text(
               'Try a different search or remove some filters.',
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.textSecondary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -602,7 +677,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   /// Count of visible rows, their totals while filtering, and "Clear".
   Widget _buildSummary({
-    required ThemeData theme,
+    required AppColors colors,
     required MoneyFormatter money,
     required List<TransactionEntry>? rows,
     required int pageSize,
@@ -643,7 +718,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               style: AppFonts.ibmPlexSans(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.textSecondary,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -662,7 +737,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 style: AppFonts.ibmPlexSans(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.primary,
+                  color: colors.brand,
                 ),
               ),
             ),
@@ -673,6 +748,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   Widget _buildData({
     required ThemeData theme,
+    required AppColors colors,
     required MoneyFormatter money,
     required String today,
     required List<TransactionEntry> rows,
@@ -682,7 +758,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     required bool isFiltering,
   }) {
     final visible = _visible(rows);
-    if (visible.isEmpty) return _buildEmpty(theme, isFiltering: isFiltering);
+    if (visible.isEmpty) {
+      return _buildEmpty(theme, colors, isFiltering: isFiltering);
+    }
 
     final groups = <_DayGroup>[];
     for (final row in visible) {
@@ -714,13 +792,18 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             onShown: hasMore && !isReloading ? _loadMore : null,
           );
         }
-        return _buildGroup(theme, money, today, groups[index]);
+        return StaggeredItem(
+          key: ValueKey('day_stagger_${groups[index].date}'),
+          index: index,
+          offset: 16,
+          child: _buildGroup(colors, money, today, groups[index]),
+        );
       },
     );
   }
 
   Widget _buildGroup(
-    ThemeData theme,
+    AppColors colors,
     MoneyFormatter money,
     String today,
     _DayGroup group,
@@ -740,7 +823,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   style: AppFonts.ibmPlexSans(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: colors.textSecondary,
                   ),
                 ),
               ),
@@ -751,8 +834,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: group.netMinor > 0
-                      ? AppTheme.success
-                      : theme.colorScheme.onSurfaceVariant,
+                      ? colors.success
+                      : colors.textSecondary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -762,13 +845,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: AppTheme.surfaceLight,
-            borderRadius: BorderRadius.circular(16),
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colors.outlineMuted),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withAlpha(13),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
+                color: colors.shadow.withValues(alpha: 0.08),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -777,19 +861,51 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               for (var i = 0; i < rows.length; i++) ...[
                 Dismissible(
                   key: ValueKey('txn_${rows[i].id}'),
-                  direction: DismissDirection.endToStart,
+                  direction: DismissDirection.horizontal,
                   background: Container(
-                    color: AppTheme.error,
-                    alignment: Alignment.centerRight,
+                    color: colors.brandStrong,
+                    alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: Colors.white,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.edit_outlined, color: colors.onBrand),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Edit',
+                          style: AppFonts.ibmPlexSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onBrand,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  secondaryBackground: Container(
+                    color: colors.danger,
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      color: colors.onBrand,
+                    ),
+                  ),
+                  confirmDismiss: (direction) async {
+                    if (direction == DismissDirection.startToEnd) {
+                      ref.read(hapticsProvider).selection();
+                      if (mounted) {
+                        unawaited(
+                          context.push(AppRoutes.editTransaction(rows[i].id)),
+                        );
+                      }
+                      return false;
+                    }
+                    return true;
+                  },
                   onDismissed: (_) => _delete(rows[i]),
                   child: Material(
-                    color: AppTheme.surfaceLight,
+                    color: colors.surface,
                     child: TransactionTile(
                       transaction: rows[i],
                       onTap: () =>
@@ -798,11 +914,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   ),
                 ),
                 if (i < rows.length - 1)
-                  const Divider(
+                  Divider(
                     height: 1,
                     indent: 68,
                     endIndent: 16,
-                    color: AppTheme.outlineVariantLight,
+                    color: colors.outlineMuted,
                   ),
               ],
             ],
@@ -820,6 +936,79 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     return DateFormat(
       sameYear ? 'EEE, MMM d' : 'EEE, MMM d, y',
     ).format(LocalDate.parse(date));
+  }
+}
+
+/// Segmented List / Calendar toggle in the Transactions AppBar.
+class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.selected, required this.onSelected});
+
+  final _TransactionsView selected;
+  final ValueChanged<_TransactionsView> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colors.surfaceMuted,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineMuted),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _segment(
+            colors: colors,
+            key: const Key('transactions_view_list'),
+            icon: Icons.view_list_rounded,
+            tooltip: 'List view',
+            isSelected: selected == _TransactionsView.list,
+            onTap: () => onSelected(_TransactionsView.list),
+          ),
+          _segment(
+            colors: colors,
+            key: const Key('transactions_view_calendar'),
+            icon: Icons.calendar_month_rounded,
+            tooltip: 'Calendar view',
+            isSelected: selected == _TransactionsView.calendar,
+            onTap: () => onSelected(_TransactionsView.calendar),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _segment({
+    required AppColors colors,
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: isSelected ? colors.brandContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(9),
+          child: SizedBox(
+            width: 34,
+            height: 30,
+            child: Icon(
+              icon,
+              size: 18,
+              color: isSelected ? colors.brand : colors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -880,18 +1069,20 @@ class _LoadingList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
       child: Container(
         decoration: BoxDecoration(
-          color: AppTheme.surfaceLight,
-          borderRadius: BorderRadius.circular(16),
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colors.outlineMuted),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withAlpha(13),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
+              color: colors.shadow.withValues(alpha: 0.08),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
           ],
         ),

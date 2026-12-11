@@ -1,7 +1,8 @@
 import 'package:expensetracker/core/money/money_parser.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,7 +20,7 @@ class AmountInputWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final money = ref.watch(moneyFormatterProvider);
     final decimals = money.currency.decimalDigits;
     final pattern = decimals == 0
@@ -30,13 +31,14 @@ class AmountInputWidget extends ConsumerWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineMuted),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(13),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -48,7 +50,7 @@ class AmountInputWidget extends ConsumerWidget {
             style: AppFonts.ibmPlexSans(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSecondary,
               letterSpacing: 0.5,
             ),
           ),
@@ -61,7 +63,7 @@ class AmountInputWidget extends ConsumerWidget {
                 style: AppFonts.ibmPlexSans(
                   fontSize: 36,
                   fontWeight: FontWeight.w300,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSecondary,
                 ),
               ),
               const SizedBox(width: 4),
@@ -76,7 +78,7 @@ class AmountInputWidget extends ConsumerWidget {
                   style: AppFonts.ibmPlexSans(
                     fontSize: 44,
                     fontWeight: FontWeight.w700,
-                    color: theme.colorScheme.onSurface,
+                    color: colors.textPrimary,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     letterSpacing: -1,
                   ),
@@ -85,7 +87,7 @@ class AmountInputWidget extends ConsumerWidget {
                     hintStyle: AppFonts.ibmPlexSans(
                       fontSize: 44,
                       fontWeight: FontWeight.w300,
-                      color: theme.colorScheme.onSurfaceVariant.withAlpha(102),
+                      color: colors.textTertiary,
                     ),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -118,7 +120,10 @@ class AmountInputWidget extends ConsumerWidget {
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: InkWell(
-                    onTap: () => controller.text = money.formatPlain(minor),
+                    onTap: () {
+                      ref.read(hapticsProvider).selection();
+                      controller.text = money.formatPlain(minor);
+                    },
                     borderRadius: BorderRadius.circular(100),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -126,16 +131,18 @@ class AmountInputWidget extends ConsumerWidget {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryContainer.withAlpha(128),
+                        color: colors.brandContainer.withValues(alpha: 0.55),
                         borderRadius: BorderRadius.circular(100),
-                        border: Border.all(color: AppTheme.primaryContainer),
+                        border: Border.all(
+                          color: colors.brand.withValues(alpha: 0.25),
+                        ),
                       ),
                       child: Text(
                         money.formatWhole(minor),
                         style: AppFonts.ibmPlexSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primary,
+                          color: colors.brand,
                         ),
                       ),
                     ),

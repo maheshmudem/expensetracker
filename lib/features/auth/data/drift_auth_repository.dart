@@ -183,6 +183,87 @@ class DriftAuthRepository implements AuthRepository {
     });
   }
 
+  @override
+  Future<bool> hasPin() async => (await _user())?.pinHash != null;
+
+  @override
+  Stream<bool> watchHasPin() {
+    return _db
+        .select(_db.userAccount)
+        .watchSingleOrNull()
+        .map((row) => row?.pinHash != null);
+  }
+
+  @override
+  Future<Result<void>> setPin({
+    required String currentPassword,
+    required String pin,
+  }) {
+    return guard(() async {
+      final problem = AuthRules.validatePin(pin);
+      if (problem != null) throw ValidationFailure(problem, field: 'pin');
+      final user = await _requireUser();
+      _checkLockout(user);
+      if (!await _hasher.verify(currentPassword, user.passwordHash)) {
+        await _recordFailure(user);
+        throw const AuthFailure(
+          AuthFailureReason.invalidCredentials,
+          'The current password is incorrect.',
+        );
+      }
+      final hash = await _hasher.hash(pin);
+      final ts = nowSeconds();
+      await _db
+          .update(_db.userAccount)
+          .write(
+            UserAccountCompanion(
+              pinHash: Value(hash),
+              failedAttempts: const Value(0),
+              lockoutUntil: const Value(null),
+              updatedAt: Value(ts),
+            ),
+          );
+    });
+  }
+
+  @override
+  Future<Result<void>> removePin() {
+    return guard(() async {
+      await _requireUser();
+      await _db
+          .update(_db.userAccount)
+          .write(
+            UserAccountCompanion(
+              pinHash: const Value(null),
+              updatedAt: Value(nowSeconds()),
+            ),
+          );
+    });
+  }
+
+  @override
+  Future<Result<void>> verifyPin(String pin) {
+    return guard(() async {
+      final user = await _requireUser();
+      _checkLockout(user);
+      final storedHash = user.pinHash;
+      if (storedHash == null) {
+        throw const AuthFailure(
+          AuthFailureReason.invalidCredentials,
+          'No PIN is set.',
+        );
+      }
+      if (!await _hasher.verify(pin, storedHash)) {
+        await _recordFailure(user);
+        throw const AuthFailure(
+          AuthFailureReason.invalidCredentials,
+          'Incorrect PIN.',
+        );
+      }
+      await _recordPinSuccess(user, pin, storedHash);
+    });
+  }
+
   Future<UserAccountRow> _requireUser() async {
     final user = await _user();
     if (user == null) {
@@ -238,6 +319,30 @@ class DriftAuthRepository implements AuthRepository {
             failedAttempts: const Value(0),
             lockoutUntil: const Value(null),
             passwordHash: rehash == null ? const Value.absent() : Value(rehash),
+          ),
+        );
+  }
+
+  Future<void> _recordPinSuccess(
+    UserAccountRow user,
+    String pin,
+    String storedHash,
+  ) async {
+    final rehash = _hasher.needsRehash(storedHash)
+        ? await _hasher.hash(pin)
+        : null;
+    if (rehash == null &&
+        user.failedAttempts == 0 &&
+        user.lockoutUntil == null) {
+      return;
+    }
+    await _db
+        .update(_db.userAccount)
+        .write(
+          UserAccountCompanion(
+            failedAttempts: const Value(0),
+            lockoutUntil: const Value(null),
+            pinHash: rehash == null ? const Value.absent() : Value(rehash),
           ),
         );
   }

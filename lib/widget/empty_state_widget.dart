@@ -1,3 +1,4 @@
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class EmptyStateWidget extends StatelessWidget {
@@ -19,18 +20,19 @@ class EmptyStateWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = context.colors;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 72, color: theme.colorScheme.outline),
+            Icon(icon, size: 72, color: colors.textTertiary),
             const SizedBox(height: 16),
             Text(
               title,
               style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
+                color: colors.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -38,7 +40,7 @@ class EmptyStateWidget extends StatelessWidget {
             Text(
               description,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.textSecondary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -46,6 +48,10 @@ class EmptyStateWidget extends StatelessWidget {
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: onCta,
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.brandStrong,
+                  foregroundColor: colors.onBrand,
+                ),
                 icon: const Icon(Icons.add_rounded),
                 label: Text(ctaLabel!),
               ),

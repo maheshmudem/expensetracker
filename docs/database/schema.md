@@ -1,6 +1,6 @@
 # Database schema
 
-The whole schema is defined in one file, `lib/core/database/schema.drift`: 8 tables, 6 indexes, 2 triggers, 1 view and the named queries. Drift generates the Dart code (`app_database.g.dart`) from it. Current schema version: **1** (`AppDatabase.schemaVersion`).
+The whole schema is defined in one file, `lib/core/database/schema.drift`: 15 tables, 10 indexes, 2 triggers, 1 view and the named queries. Drift generates the Dart code (`app_database.g.dart`) from it. Current schema version: **2** (`AppDatabase.schemaVersion`). Version 2 added recurring rules, goals, tags, attachments, templates and new settings; see [migrations.md](migrations.md).
 
 Related: [erd.md](erd.md), [queries.md](queries.md), [migrations.md](migrations.md).
 
@@ -18,7 +18,7 @@ Related: [erd.md](erd.md), [queries.md](queries.md), [migrations.md](migrations.
 | Enumerations | `TEXT` with a `CHECK (... IN (...))` | Values equal the Dart enum names |
 | Soft delete / archive | Nullable `deleted_at` / `archived_at` timestamp | `NULL` means live |
 
-Foreign keys are enforced: `PRAGMA foreign_keys = ON` is set on every connection (`applyKey` in `database_opener.dart` and `beforeOpen` in `app_database.dart`). Every foreign key is `ON DELETE RESTRICT`.
+Foreign keys are enforced: `PRAGMA foreign_keys = ON` is set on every connection (`applyKey` in `database_opener.dart` and `beforeOpen` in `app_database.dart`). Foreign keys to accounts and categories from money rows are `ON DELETE RESTRICT`; child rows of v2 tables (contributions, tag links, attachments) use `CASCADE`, and `transactions.recurring_id` uses `SET NULL`.
 
 The database holds the data of exactly one user. There is no `user_id` column anywhere (see [ADR 0003](../adr/0003-single-user-database.md)).
 
@@ -46,10 +46,18 @@ User preferences.
 | `id` | INTEGER | no | | PK, `CHECK (id = 1)` | Forces a single row |
 | `currency_code` | TEXT | no | `'USD'` | `length = 3` | Display currency of every amount |
 | `onboarding_seen` | BOOLEAN | no | `FALSE` | | Onboarding completed or skipped |
-| `notifications_enabled` | BOOLEAN | no | `TRUE` | | Stored preference only; no notifications are sent |
-| `biometric_enabled` | BOOLEAN | no | `FALSE` | | Biometric lock on or off |
-| `auto_lock_seconds` | INTEGER | no | `60` | `>= 0` | Seconds in the background before the app locks. No code changes it yet |
+| `notifications_enabled` | BOOLEAN | no | `TRUE` | | Master switch for local reminders (bills, budget alerts, backup) |
+| `biometric_enabled` | BOOLEAN | no | `FALSE` | | Biometrics may unlock the app |
+| `auto_lock_seconds` | INTEGER | no | `60` | `>= 0` | Seconds in the background before the app locks (0 = immediately) |
 | `updated_at` | INTEGER | no | | | Last change |
+| `theme_mode` | TEXT | no | `'system'` | `IN ('system', 'light', 'dark')` | v2. Theme |
+| `hide_amounts` | BOOLEAN | no | `FALSE` | | v2. Privacy mode: amounts masked on screen |
+| `app_lock_enabled` | BOOLEAN | no | `FALSE` | | v2. Lock on cold start and after `auto_lock_seconds` away. Migrated from `biometric_enabled` |
+| `budget_alerts_enabled` | BOOLEAN | no | `TRUE` | | v2. Alert when a budget reaches 80 % / 100 % |
+| `backup_reminder_days` | INTEGER | no | `30` | `>= 0` | v2. Days without a backup before a reminder; 0 = off |
+| `quick_ball_enabled` | BOOLEAN | no | `TRUE` | | v2. Floating quick-add button shown |
+| `quick_ball_side` | TEXT | no | `'right'` | `IN ('left', 'right')` | v2. Edge the Quick Ball rests on |
+| `quick_ball_y_permille` | INTEGER | no | `700` | `0..1000` | v2. Vertical position of the Quick Ball |
 
 ### `user_account` (zero or one row)
 
@@ -66,6 +74,7 @@ The local account. The row is created by registration, so the table is empty unt
 | `lockout_until` | INTEGER | yes | | | Sign-in is refused until this time |
 | `created_at` | INTEGER | no | | | |
 | `updated_at` | INTEGER | no | | | |
+| `pin_hash` | TEXT | yes | | | v2. Optional unlock PIN, Argon2id like the password ([ADR 0012](../adr/0012-app-lock-pin.md)) |
 
 ### `auth_session` (single row)
 
@@ -135,6 +144,7 @@ Every expense, income and transfer.
 | `created_at` | INTEGER | no | | | |
 | `updated_at` | INTEGER | no | | | |
 | `deleted_at` | INTEGER | yes | | | Soft delete marker |
+| `recurring_id` | TEXT | yes | | FK `recurring_rules(id)` SET NULL | v2. Rule that created this transaction |
 
 Table-level `CHECK`:
 
@@ -158,6 +168,46 @@ Monthly spending limits, effective-dated.
 
 The limit for month M is the row with the greatest `effective_from <= M`. See [../flows/transactions-and-budgets.md](../flows/transactions-and-budgets.md).
 
+### `recurring_rules` (v2)
+
+Templates that create a transaction on every due date ([ADR 0011](../adr/0011-recurring-materialization.md)).
+
+| Column | Type | Null | Constraints | Purpose |
+|---|---|---|---|---|
+| `id` | TEXT | no | PK | |
+| `type`, `amount_minor`, `account_id`, `transfer_account_id`, `category_id`, `merchant`, `note` | | | Same rules as `transactions`, including the transfer/category `CHECK` | Copied into every generated transaction |
+| `frequency` | TEXT | no | `IN ('daily','weekly','monthly','yearly')` | |
+| `interval_count` | INTEGER | no | `1..365` | Every N periods |
+| `anchor_day` | INTEGER | no | `1..31` | Day of month kept across short months |
+| `start_date`, `next_date`, `end_date` | TEXT | end nullable | `YYYY-MM-DD` | `next_date` is the first date not created yet |
+| `remind_days_before` | INTEGER | yes | `0..30` | Reminder notification; `NULL` = none |
+| `paused_at` | INTEGER | yes | | Paused rules create nothing |
+| `created_at`, `updated_at` | INTEGER | no | | |
+
+### `goals` and `goal_contributions` (v2)
+
+Savings goals keep their own deposits and do not change account balances.
+
+| Table | Key columns |
+|---|---|
+| `goals` | `name` (1..40, NOCASE), `target_minor > 0`, `target_date` (nullable), `icon_key`, `color_argb`, `completed_at`, `archived_at` |
+| `goal_contributions` | `goal_id` FK CASCADE, `amount_minor <> 0` (negative = withdrawal), `local_date`, `note` (<= 200) |
+
+### `tags` and `transaction_tags` (v2)
+
+| Table | Key columns |
+|---|---|
+| `tags` | `name` (1..24, NOCASE, `UNIQUE`), `color_argb` |
+| `transaction_tags` | PK `(transaction_id, tag_id)`, both FK CASCADE |
+
+### `attachments` (v2)
+
+Receipt photos inside the encrypted database ([ADR 0014](../adr/0014-attachments-in-db.md)): `transaction_id` FK CASCADE, `mime_type IN ('image/jpeg','image/png')`, `bytes BLOB` with `length 1..2097152`.
+
+### `templates` (v2)
+
+Favourite transactions for one-tap entry: `name` (1..30), `type`, optional `amount_minor` (`NULL` = ask), optional `account_id` / `transfer_account_id` / `category_id` (FK CASCADE), `merchant`, `note`, `sort_order`, `use_count`.
+
 ## Indexes
 
 | Index | Definition | Why |
@@ -168,6 +218,10 @@ The limit for month M is the row with the greatest `effective_from <= M`. See [.
 | `tx_by_account_date` | `(account_id, local_date) WHERE deleted_at IS NULL` | Account movements and the account filter |
 | `tx_by_transfer_account` | `(transfer_account_id, local_date) WHERE transfer_account_id IS NOT NULL AND deleted_at IS NULL` | The receiving side of transfers |
 | `tx_by_type_date` | `(type, local_date) WHERE deleted_at IS NULL` | Totals of one type in a date range (cashflow, weekly spend) |
+| `tx_recurring_once` | `UNIQUE (recurring_id, local_date) WHERE recurring_id IS NOT NULL` | v2. A rule never creates the same day twice; makes materialization idempotent |
+| `goal_contributions_by_goal` | `(goal_id, local_date)` | v2. Goal history |
+| `transaction_tags_by_tag` | `(tag_id)` | v2. Filter by tag |
+| `attachments_by_transaction` | `(transaction_id)` | v2. Photos of a transaction |
 
 All transaction indexes are partial: soft-deleted rows cost nothing.
 

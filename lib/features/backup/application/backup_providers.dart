@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/core/error/result.dart';
+import 'package:expensetracker/core/logging/app_logger.dart';
 import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/features/backup/data/backup_service.dart';
+import 'package:expensetracker/features/reminders/application/reminder_providers.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/features/transactions/application/transaction_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,11 +72,23 @@ class BackupController {
   /// Writes an encrypted backup protected by [passphrase] and returns it.
   Future<Result<File>> createBackup(String passphrase) async {
     final dir = await _ref.read(exportDirectoryProvider)();
-    return _service.createBackup(
+    final result = await _service.createBackup(
       db: _ref.read(appDatabaseProvider),
       passphrase: passphrase,
       directory: dir,
     );
+    if (result.isOk) {
+      unawaited(
+        _ref.read(reminderSchedulerProvider).reschedule().catchError((
+          Object error,
+        ) {
+          AppLogger.error(
+            'Post-backup reminder schedule failed: ${error.runtimeType}',
+          );
+        }),
+      );
+    }
+    return result;
   }
 
   /// Replaces all data with [backup] and restarts the app's data layer.

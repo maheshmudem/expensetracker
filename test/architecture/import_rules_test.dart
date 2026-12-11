@@ -75,6 +75,21 @@ void main() {
     );
   });
 
+  test('UI uses platform plugins only through core/platform gateways', () {
+    expect(
+      violations(
+        isUi,
+        (i) =>
+            i.startsWith('package:flutter_local_notifications') ||
+            i.startsWith('package:image_picker') ||
+            i.startsWith('package:timezone') ||
+            i.startsWith('package:flutter_timezone'),
+      ),
+      isEmpty,
+      reason: 'go through NotificationGateway / ImageGateway providers',
+    );
+  });
+
   test('domain code does not depend on Flutter widgets, data or UI', () {
     expect(
       violations(

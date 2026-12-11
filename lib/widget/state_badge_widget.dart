@@ -1,7 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-
-import '../theme/app_theme.dart';
+import 'package:flutter/material.dart';
 
 enum BadgeStatus { success, warning, error, neutral, info }
 
@@ -15,42 +14,21 @@ class StatusBadgeWidget extends StatelessWidget {
     this.status = BadgeStatus.neutral,
   });
 
-  Color _bgColor() {
-    switch (status) {
-      case BadgeStatus.success:
-        return AppTheme.success.withAlpha(31);
-      case BadgeStatus.warning:
-        return AppTheme.warning.withAlpha(31);
-      case BadgeStatus.error:
-        return AppTheme.error.withAlpha(31);
-      case BadgeStatus.info:
-        return AppTheme.secondary.withAlpha(31);
-      case BadgeStatus.neutral:
-        return const Color(0xFFF0F0F0);
-    }
-  }
-
-  Color _textColor() {
-    switch (status) {
-      case BadgeStatus.success:
-        return AppTheme.success;
-      case BadgeStatus.warning:
-        return AppTheme.warning;
-      case BadgeStatus.error:
-        return AppTheme.error;
-      case BadgeStatus.info:
-        return AppTheme.secondary;
-      case BadgeStatus.neutral:
-        return const Color(0xFF555555);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final (bgColor, textColor) = switch (status) {
+      BadgeStatus.success => (colors.successContainer, colors.success),
+      BadgeStatus.warning => (colors.warningContainer, colors.warning),
+      BadgeStatus.error => (colors.dangerContainer, colors.danger),
+      BadgeStatus.info => (colors.info.withValues(alpha: 0.14), colors.info),
+      BadgeStatus.neutral => (colors.surfaceMuted, colors.textSecondary),
+    };
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: _bgColor(),
+        color: bgColor,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -58,7 +36,7 @@ class StatusBadgeWidget extends StatelessWidget {
         style: AppFonts.ibmPlexSans(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: _textColor(),
+          color: textColor,
           letterSpacing: 0.2,
         ),
       ),

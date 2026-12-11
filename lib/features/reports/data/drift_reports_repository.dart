@@ -107,4 +107,57 @@ class DriftReportsRepository implements ReportsRepository {
       );
     });
   }
+
+  @override
+  Stream<Map<String, DayTotals>> watchDailyTotals(YearMonth month) {
+    return _db
+        .dailyTotals(
+          fromDate: month.startDate,
+          toDateExclusive: month.endDateExclusive,
+        )
+        .watch()
+        .map(
+          (rows) => {
+            for (final row in rows)
+              row.day: DayTotals(
+                expenseMinor: row.expenseMinor ?? 0,
+                incomeMinor: row.incomeMinor ?? 0,
+              ),
+          },
+        );
+  }
+
+  @override
+  Stream<int> watchDayExpense(String day) {
+    return _db
+        .totalByType(
+          type: 'expense',
+          fromDate: day,
+          toDateExclusive: LocalDate.addDays(day, 1),
+        )
+        .watchSingle();
+  }
+
+  @override
+  Stream<List<CategorySpend>> watchCategorySpendBetween(
+    String fromDate,
+    String toDateExclusive,
+  ) {
+    return _db
+        .categorySpendBetween(
+          fromDate: fromDate,
+          toDateExclusive: toDateExclusive,
+        )
+        .watch()
+        .map(
+          (rows) => [
+            for (final row in rows)
+              CategorySpend(
+                categoryId: row.categoryId,
+                name: row.name,
+                spentMinor: row.spentMinor ?? 0,
+              ),
+          ],
+        );
+  }
 }

@@ -1,13 +1,16 @@
 import 'package:expensetracker/core/error/result.dart';
 import 'package:expensetracker/core/money/money_formatter.dart';
 import 'package:expensetracker/core/money/money_parser.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/features/accounts/application/account_providers.dart';
 import 'package:expensetracker/features/accounts/domain/account.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
 import 'package:expensetracker/presentation/profile_screen/widgets/sheet_frame.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/widget/animated_money.dart';
 import 'package:expensetracker/widget/empty_state_widget.dart';
+import 'package:expensetracker/widget/staggered_entrance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -49,6 +52,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final repo = ref.read(accountRepositoryProvider);
     switch (action) {
       case _AccountAction.setDefault:
+        ref.read(hapticsProvider).selection();
         _report(await repo.setDefault(account.id));
       case _AccountAction.archive:
         _report(await repo.setArchived(account.id, archived: true));
@@ -57,6 +61,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       case _AccountAction.delete:
         final confirmed = await _confirmDelete(account);
         if (confirmed != true) return;
+        ref.read(hapticsProvider).warning();
         _report(await repo.delete(account.id), success: 'Account deleted');
     }
   }
@@ -64,48 +69,61 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   Future<bool?> _confirmDelete(Account account) {
     return showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Delete account?',
-          style: AppFonts.ibmPlexSans(fontWeight: FontWeight.w700),
-        ),
-        content: Text(
-          '"${account.name}" will be removed. An account that has '
-          'transactions cannot be deleted, only archived.',
-          style: AppFonts.ibmPlexSans(fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(
-              'Cancel',
-              style: AppFonts.ibmPlexSans(color: AppTheme.primary),
+      builder: (ctx) {
+        final colors = ctx.colors;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'Delete account?',
+            style: AppFonts.ibmPlexSans(
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
-          TextButton(
-            key: const Key('confirm_delete_account'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              'Delete',
-              style: AppFonts.ibmPlexSans(
-                color: AppTheme.error,
-                fontWeight: FontWeight.w600,
+          content: Text(
+            '"${account.name}" will be removed. An account that has '
+            'transactions cannot be deleted, only archived.',
+            style: AppFonts.ibmPlexSans(
+              fontSize: 14,
+              height: 1.5,
+              color: colors.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(
+                'Cancel',
+                style: AppFonts.ibmPlexSans(color: colors.brand),
               ),
             ),
-          ),
-        ],
-      ),
+            TextButton(
+              key: const Key('confirm_delete_account'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                'Delete',
+                style: AppFonts.ibmPlexSans(
+                  color: colors.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final accounts = ref.watch(allAccountsProvider);
     final money = ref.watch(moneyFormatterProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       appBar: AppBar(
         title: const Text('Accounts'),
         actions: [
@@ -117,26 +135,28 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         ],
       ),
       body: accounts.when(
-        loading: () => const Center(
-          child: CircularProgressIndicator(color: AppTheme.primary),
-        ),
+        loading: () =>
+            Center(child: CircularProgressIndicator(color: colors.brand)),
         error: (_, _) => Center(
           child: Text(
             'Accounts could not be loaded.',
-            style: AppFonts.ibmPlexSans(fontSize: 13),
+            style: AppFonts.ibmPlexSans(
+              fontSize: 13,
+              color: colors.textSecondary,
+            ),
           ),
         ),
-        data: (all) => _buildList(context, money, all),
+        data: (all) => _buildList(context, colors, money, all),
       ),
     );
   }
 
   Widget _buildList(
     BuildContext context,
+    AppColors colors,
     MoneyFormatter money,
     List<Account> all,
   ) {
-    final theme = Theme.of(context);
     final active = all.where((a) => !a.isArchived).toList();
     final archived = all.where((a) => a.isArchived).toList();
     final total = all.fold<int>(0, (sum, a) => sum + a.balanceMinor);
@@ -144,7 +164,10 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
       children: [
-        _buildTotalCard(theme, money, total, all.length),
+        StaggeredItem(
+          index: 0,
+          child: _buildTotalCard(colors, money, total, all.length),
+        ),
         const SizedBox(height: 24),
         if (all.isEmpty)
           Padding(
@@ -158,23 +181,42 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             ),
           ),
         if (active.isNotEmpty) ...[
-          _sectionLabel(theme, 'Active'),
-          const SizedBox(height: 8),
-          _buildGroup(theme, money, active),
+          StaggeredItem(
+            index: 1,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionLabel(colors, 'Active'),
+                const SizedBox(height: 8),
+                _buildGroup(colors, money, active),
+              ],
+            ),
+          ),
         ],
         if (archived.isNotEmpty) ...[
           const SizedBox(height: 20),
-          _sectionLabel(theme, 'Archived'),
-          const SizedBox(height: 8),
-          Opacity(opacity: 0.6, child: _buildGroup(theme, money, archived)),
-          const SizedBox(height: 8),
-          Text(
-            'Archived accounts are hidden when adding transactions but still '
-            'count towards your total.',
-            style: AppFonts.ibmPlexSans(
-              fontSize: 11,
-              height: 1.5,
-              color: theme.colorScheme.onSurfaceVariant,
+          StaggeredItem(
+            index: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _sectionLabel(colors, 'Archived'),
+                const SizedBox(height: 8),
+                Opacity(
+                  opacity: 0.6,
+                  child: _buildGroup(colors, money, archived),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Archived accounts are hidden when adding transactions but still '
+                  'count towards your total.',
+                  style: AppFonts.ibmPlexSans(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -182,20 +224,23 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     );
   }
 
-  Widget _sectionLabel(ThemeData theme, String label) {
-    return Text(
-      label,
-      style: AppFonts.ibmPlexSans(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.8,
-        color: theme.colorScheme.onSurfaceVariant,
+  Widget _sectionLabel(AppColors colors, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        label,
+        style: AppFonts.ibmPlexSans(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.8,
+          color: colors.textSecondary,
+        ),
       ),
     );
   }
 
   Widget _buildTotalCard(
-    ThemeData theme,
+    AppColors colors,
     MoneyFormatter money,
     int total,
     int count,
@@ -204,13 +249,14 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineMuted),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -222,21 +268,23 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             style: AppFonts.ibmPlexSans(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
+              color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: 12),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              money.format(total),
-              key: const Key('accounts_total'),
+            child: AnimatedMoney(
+              minor: total,
+              formatter: money,
+              textKey: const Key('accounts_total'),
               style: AppFonts.ibmPlexSans(
                 fontSize: 28,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.5,
-                color: theme.colorScheme.onSurface,
+                color: colors.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -245,7 +293,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             count == 1 ? 'Across 1 account' : 'Across $count accounts',
             style: AppFonts.ibmPlexSans(
               fontSize: 11,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSecondary,
             ),
           ),
         ],
@@ -254,19 +302,20 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   }
 
   Widget _buildGroup(
-    ThemeData theme,
+    AppColors colors,
     MoneyFormatter money,
     List<Account> accounts,
   ) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineMuted),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -274,18 +323,18 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         children: [
           for (final (index, account) in accounts.indexed) ...[
             _buildRow(
-              theme,
+              colors,
               money,
               account,
               isFirst: index == 0,
               isLast: index == accounts.length - 1,
             ),
             if (index != accounts.length - 1)
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
                 indent: 66,
-                color: AppTheme.outlineVariantLight,
+                color: colors.outlineMuted,
               ),
           ],
         ],
@@ -294,7 +343,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   }
 
   Widget _buildRow(
-    ThemeData theme,
+    AppColors colors,
     MoneyFormatter money,
     Account account, {
     required bool isFirst,
@@ -304,8 +353,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       key: Key('account_row_${account.id}'),
       onTap: () => _openSheet(account),
       borderRadius: BorderRadius.vertical(
-        top: isFirst ? const Radius.circular(16) : Radius.zero,
-        bottom: isLast ? const Radius.circular(16) : Radius.zero,
+        top: isFirst ? const Radius.circular(20) : Radius.zero,
+        bottom: isLast ? const Radius.circular(20) : Radius.zero,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
@@ -315,13 +364,13 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: AppTheme.primaryContainer.withValues(alpha: 0.4),
+                color: colors.brandContainer.withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 _iconFor(account.type),
                 size: 18,
-                color: AppTheme.primary,
+                color: colors.brand,
               ),
             ),
             const SizedBox(width: 14),
@@ -339,7 +388,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                           style: AppFonts.ibmPlexSans(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
-                            color: theme.colorScheme.onSurface,
+                            color: colors.textPrimary,
                           ),
                         ),
                       ),
@@ -352,8 +401,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.primaryContainer.withValues(
-                              alpha: 0.5,
+                            color: colors.brandContainer.withValues(
+                              alpha: 0.55,
                             ),
                             borderRadius: BorderRadius.circular(20),
                           ),
@@ -362,7 +411,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                             style: AppFonts.ibmPlexSans(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.primary,
+                              color: colors.brand,
                             ),
                           ),
                         ),
@@ -375,7 +424,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     key: Key('account_type_${account.id}'),
                     style: AppFonts.ibmPlexSans(
                       fontSize: 11,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.textSecondary,
                     ),
                   ),
                 ],
@@ -389,8 +438,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: account.balanceMinor < 0
-                    ? AppTheme.error
-                    : theme.colorScheme.onSurface,
+                    ? colors.danger
+                    : colors.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             PopupMenuButton<_AccountAction>(
@@ -399,7 +449,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               icon: Icon(
                 Icons.more_vert_rounded,
                 size: 20,
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.textSecondary,
               ),
               onSelected: (action) => _onAction(account, action),
               itemBuilder: (_) => [
@@ -512,6 +562,7 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
       });
       return;
     }
+    ref.read(hapticsProvider).success();
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     showSnack(messenger, account == null ? 'Account added' : 'Account saved');
@@ -519,6 +570,7 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final money = ref.watch(moneyFormatterProvider);
     final isNew = widget.account == null;
     return Form(
@@ -551,17 +603,18 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
                   label: Text(type.label),
                   selected: _type == type,
                   showCheckmark: false,
-                  selectedColor: AppTheme.primaryContainer,
-                  backgroundColor: AppTheme.surfaceVariantLight,
+                  selectedColor: colors.brandContainer,
+                  backgroundColor: colors.surfaceMuted,
                   side: BorderSide.none,
                   labelStyle: AppFonts.ibmPlexSans(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: _type == type
-                        ? AppTheme.primary
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: _type == type ? colors.brand : colors.textSecondary,
                   ),
-                  onSelected: (_) => setState(() => _type = type),
+                  onSelected: (_) {
+                    ref.read(hapticsProvider).selection();
+                    setState(() => _type = type);
+                  },
                 ),
             ],
           ),

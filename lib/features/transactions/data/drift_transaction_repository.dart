@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:expensetracker/core/database/app_database.dart';
 import 'package:expensetracker/core/error/failure.dart';
 import 'package:expensetracker/core/error/result.dart';
 import 'package:expensetracker/core/time/local_date.dart';
+import 'package:expensetracker/features/tags/data/drift_tag_repository.dart';
+import 'package:expensetracker/features/tags/domain/tag.dart';
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
 import 'package:uuid/uuid.dart';
 
@@ -25,7 +29,13 @@ class DriftTransactionRepository implements TransactionRepository {
     ]);
   }
 
-  TransactionEntry _map(TypedResult row) {
+  static const int _idBatchSize = 500;
+
+  TransactionEntry _map(
+    TypedResult row, {
+    List<Tag> tags = const [],
+    int attachmentCount = 0,
+  }) {
     final t = row.readTable(_db.transactions);
     final account = row.readTable(_db.accounts);
     final target = row.readTableOrNull(_toAccount);
@@ -46,7 +56,117 @@ class DriftTransactionRepository implements TransactionRepository {
       note: t.note,
       localDate: t.localDate,
       occurredAt: fromSeconds(t.occurredAt),
+      tags: tags,
+      attachmentCount: attachmentCount,
+      recurringId: t.recurringId,
     );
+  }
+
+  Future<List<TransactionEntry>> _hydrate(List<TypedResult> rows) async {
+    if (rows.isEmpty) return const [];
+    final ids = [for (final row in rows) row.readTable(_db.transactions).id];
+    final tagsByTx = <String, List<Tag>>{};
+    final countsByTx = <String, int>{};
+
+    // One query per page in normal use; chunked so huge CSV exports never hit
+    // SQLite's bound-variable limit.
+    for (var start = 0; start < ids.length; start += _idBatchSize) {
+      final end = start + _idBatchSize > ids.length
+          ? ids.length
+          : start + _idBatchSize;
+      final chunk = ids.sublist(start, end);
+      final tagRows = await _db.tagsForTransactions(ids: chunk).get();
+      for (final r in tagRows) {
+        (tagsByTx[r.transactionId] ??= []).add(tagFromRow(r.t));
+      }
+      final countRows = await _db.attachmentCounts(ids: chunk).get();
+      for (final r in countRows) {
+        countsByTx[r.transactionId] = r.total;
+      }
+    }
+
+    return [
+      for (final row in rows)
+        () {
+          final id = row.readTable(_db.transactions).id;
+          return _map(
+            row,
+            tags: List.unmodifiable(tagsByTx[id] ?? const []),
+            attachmentCount: countsByTx[id] ?? 0,
+          );
+        }(),
+    ];
+  }
+
+  Stream<List<TransactionEntry>> _watchHydrated(
+    JoinedSelectStatement<HasResultSet, dynamic> query,
+  ) {
+    late StreamController<List<TransactionEntry>> controller;
+    StreamSubscription<Set<TableUpdate>>? sub;
+    var cancelled = false;
+    var running = false;
+    var pending = false;
+
+    Future<void> emit() async {
+      if (cancelled || controller.isClosed) return;
+      if (running) {
+        pending = true;
+        return;
+      }
+      running = true;
+      try {
+        do {
+          pending = false;
+          if (cancelled || controller.isClosed) return;
+          final rows = await query.get();
+          if (cancelled || controller.isClosed) return;
+          final entries = await _hydrate(rows);
+          if (cancelled || controller.isClosed) return;
+          controller.add(entries);
+        } while (pending && !cancelled && !controller.isClosed);
+      } on Object catch (error, stackTrace) {
+        if (!cancelled && !controller.isClosed) {
+          controller.addError(error, stackTrace);
+        }
+      } finally {
+        running = false;
+      }
+    }
+
+    controller = StreamController<List<TransactionEntry>>(
+      onListen: () {
+        sub = _db
+            .tableUpdates(
+              TableUpdateQuery.onAllTables([
+                _db.transactions,
+                _db.accounts,
+                _db.categories,
+                _db.transactionTags,
+                _db.tags,
+                _db.attachments,
+              ]),
+            )
+            .listen(
+              (_) => emit(),
+              onError: (Object error, StackTrace stackTrace) {
+                if (!cancelled && !controller.isClosed) {
+                  controller.addError(error, stackTrace);
+                }
+              },
+              onDone: () {
+                if (!controller.isClosed) controller.close();
+              },
+            );
+        emit();
+      },
+      onCancel: () async {
+        cancelled = true;
+        final current = sub;
+        sub = null;
+        await current?.cancel();
+      },
+    );
+    return controller.stream;
   }
 
   @override
@@ -67,6 +187,14 @@ class DriftTransactionRepository implements TransactionRepository {
           where &
           (t.accountId.equals(accountId) |
               t.transferAccountId.equals(accountId));
+    }
+    final tagId = filter.tagId;
+    if (tagId != null) {
+      final tagSubquery = _db.select(_db.transactionTags)
+        ..where(
+          (tt) => tt.transactionId.equalsExp(t.id) & tt.tagId.equals(tagId),
+        );
+      where = where & existsQuery(tagSubquery);
     }
     final from = filter.fromDate;
     if (from != null) where = where & t.localDate.isBiggerOrEqualValue(from);
@@ -96,7 +224,7 @@ class DriftTransactionRepository implements TransactionRepository {
         OrderingTerm.desc(t.id),
       ])
       ..limit(limit);
-    return query.watch().map((rows) => rows.map(_map).toList());
+    return _watchHydrated(query);
   }
 
   @override
@@ -104,7 +232,8 @@ class DriftTransactionRepository implements TransactionRepository {
     final t = _db.transactions;
     final query = _joined()..where(t.id.equals(id) & t.deletedAt.isNull());
     final row = await query.getSingleOrNull();
-    return row == null ? null : _map(row);
+    if (row == null) return null;
+    return (await _hydrate([row])).single;
   }
 
   @override

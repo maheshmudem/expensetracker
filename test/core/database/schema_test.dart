@@ -49,7 +49,7 @@ void main() {
         expect(settings.onboardingSeen, isFalse);
 
         final meta = await db.select(db.appMeta).getSingle();
-        expect(meta.createdSchemaVersion, 1);
+        expect(meta.createdSchemaVersion, db.schemaVersion);
         expect(meta.installId, isNotEmpty);
 
         expect((await db.select(db.authSession).getSingle()).isSignedIn, false);

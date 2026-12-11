@@ -1,4 +1,4 @@
--- Expense Tracker schema, version 1.
+-- Expense Tracker schema, version 2.
 --
 -- Conventions, explained in docs/database/schema.md
 --   * money      INTEGER minor units (cents); never REAL
@@ -28,7 +28,18 @@ CREATE TABLE app_settings (
   notifications_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   biometric_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   auto_lock_seconds INTEGER NOT NULL DEFAULT 60 CHECK (auto_lock_seconds >= 0),
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  -- v2 -----------------------------------------------------------------
+  theme_mode TEXT NOT NULL DEFAULT 'system'
+    CHECK (theme_mode IN ('system', 'light', 'dark')),
+  hide_amounts BOOLEAN NOT NULL DEFAULT FALSE,
+  app_lock_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  budget_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  backup_reminder_days INTEGER NOT NULL DEFAULT 30 CHECK (backup_reminder_days >= 0),
+  quick_ball_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  quick_ball_side TEXT NOT NULL DEFAULT 'right' CHECK (quick_ball_side IN ('left', 'right')),
+  quick_ball_y_permille INTEGER NOT NULL DEFAULT 700
+    CHECK (quick_ball_y_permille BETWEEN 0 AND 1000)
 ) AS AppSettingsRow;
 
 CREATE TABLE user_account (
@@ -40,7 +51,9 @@ CREATE TABLE user_account (
   failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
   lockout_until INTEGER,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  -- v2: optional unlock PIN, Argon2id like the password.
+  pin_hash TEXT
 ) AS UserAccountRow;
 
 CREATE TABLE auth_session (
@@ -103,6 +116,8 @@ CREATE TABLE transactions (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
+  -- v2: the recurring rule that generated this transaction, if any.
+  recurring_id TEXT REFERENCES recurring_rules (id) ON DELETE SET NULL,
   CHECK (
     (type = 'transfer' AND transfer_account_id IS NOT NULL
        AND transfer_account_id <> account_id AND category_id IS NULL)
@@ -121,6 +136,9 @@ CREATE INDEX tx_by_transfer_account ON transactions (transfer_account_id, local_
   WHERE transfer_account_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX tx_by_type_date ON transactions (type, local_date)
   WHERE deleted_at IS NULL;
+-- A rule never creates two transactions for the same day.
+CREATE UNIQUE INDEX tx_recurring_once ON transactions (recurring_id, local_date)
+  WHERE recurring_id IS NOT NULL;
 
 -- An expense needs an expense category, an income an income category.
 CREATE TRIGGER tx_category_kind_insert BEFORE INSERT ON transactions
@@ -152,6 +170,123 @@ CREATE TABLE budgets (
   UNIQUE (category_id, effective_from)
 ) AS BudgetRow;
 
+-- Recurring rules (v2) ----------------------------------------------------
+-- A template that creates a transaction on every due date up to today.
+-- next_date is the first date not yet created. anchor_day keeps "the 31st"
+-- for monthly and yearly rules across shorter months.
+
+CREATE TABLE recurring_rules (
+  id TEXT NOT NULL PRIMARY KEY,
+  type TEXT NOT NULL CHECK (type IN ('expense', 'income', 'transfer')),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE RESTRICT,
+  transfer_account_id TEXT REFERENCES accounts (id) ON DELETE RESTRICT,
+  category_id TEXT REFERENCES categories (id) ON DELETE RESTRICT,
+  merchant TEXT CHECK (merchant IS NULL OR length(merchant) <= 80),
+  note TEXT CHECK (note IS NULL OR length(note) <= 500),
+  frequency TEXT NOT NULL CHECK (frequency IN ('daily', 'weekly', 'monthly', 'yearly')),
+  interval_count INTEGER NOT NULL DEFAULT 1 CHECK (interval_count BETWEEN 1 AND 365),
+  anchor_day INTEGER NOT NULL CHECK (anchor_day BETWEEN 1 AND 31),
+  start_date TEXT NOT NULL
+    CHECK (start_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  next_date TEXT NOT NULL
+    CHECK (next_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  end_date TEXT
+    CHECK (end_date IS NULL OR end_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  remind_days_before INTEGER
+    CHECK (remind_days_before IS NULL OR remind_days_before BETWEEN 0 AND 30),
+  paused_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (
+    (type = 'transfer' AND transfer_account_id IS NOT NULL
+       AND transfer_account_id <> account_id AND category_id IS NULL)
+    OR
+    (type <> 'transfer' AND transfer_account_id IS NULL AND category_id IS NOT NULL)
+  )
+) AS RecurringRuleRow;
+
+-- Savings goals (v2) ------------------------------------------------------
+-- Goals keep their own deposits; they do not change account balances.
+
+CREATE TABLE goals (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 40),
+  target_minor INTEGER NOT NULL CHECK (target_minor > 0),
+  target_date TEXT
+    CHECK (target_date IS NULL OR target_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  icon_key TEXT NOT NULL,
+  color_argb INTEGER NOT NULL,
+  completed_at INTEGER,
+  archived_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) AS GoalRow;
+
+CREATE TABLE goal_contributions (
+  id TEXT NOT NULL PRIMARY KEY,
+  goal_id TEXT NOT NULL REFERENCES goals (id) ON DELETE CASCADE,
+  -- Positive: deposit. Negative: withdrawal.
+  amount_minor INTEGER NOT NULL CHECK (amount_minor <> 0),
+  local_date TEXT NOT NULL
+    CHECK (local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  note TEXT CHECK (note IS NULL OR length(note) <= 200),
+  created_at INTEGER NOT NULL
+) AS GoalContributionRow;
+
+CREATE INDEX goal_contributions_by_goal ON goal_contributions (goal_id, local_date);
+
+-- Tags (v2) ---------------------------------------------------------------
+
+CREATE TABLE tags (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 24),
+  color_argb INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (name)
+) AS TagRow;
+
+CREATE TABLE transaction_tags (
+  transaction_id TEXT NOT NULL REFERENCES transactions (id) ON DELETE CASCADE,
+  tag_id TEXT NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  PRIMARY KEY (transaction_id, tag_id)
+) AS TransactionTagRow;
+
+CREATE INDEX transaction_tags_by_tag ON transaction_tags (tag_id);
+
+-- Attachments (v2) --------------------------------------------------------
+-- Receipt photos live inside the encrypted database, so they are encrypted
+-- at rest and travel with backups.
+
+CREATE TABLE attachments (
+  id TEXT NOT NULL PRIMARY KEY,
+  transaction_id TEXT NOT NULL REFERENCES transactions (id) ON DELETE CASCADE,
+  mime_type TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png')),
+  bytes BLOB NOT NULL CHECK (length(bytes) BETWEEN 1 AND 2097152),
+  created_at INTEGER NOT NULL
+) AS AttachmentRow;
+
+CREATE INDEX attachments_by_transaction ON attachments (transaction_id);
+
+-- Favourite templates (v2) ------------------------------------------------
+-- amount_minor NULL means "ask for the amount when used".
+
+CREATE TABLE templates (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(name)) BETWEEN 1 AND 30),
+  type TEXT NOT NULL CHECK (type IN ('expense', 'income', 'transfer')),
+  amount_minor INTEGER CHECK (amount_minor IS NULL OR amount_minor > 0),
+  account_id TEXT REFERENCES accounts (id) ON DELETE CASCADE,
+  transfer_account_id TEXT REFERENCES accounts (id) ON DELETE CASCADE,
+  category_id TEXT REFERENCES categories (id) ON DELETE CASCADE,
+  merchant TEXT CHECK (merchant IS NULL OR length(merchant) <= 80),
+  note TEXT CHECK (note IS NULL OR length(note) <= 500),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  use_count INTEGER NOT NULL DEFAULT 0 CHECK (use_count >= 0),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+) AS TemplateRow;
+
 -- Derived balances --------------------------------------------------------
 -- One signed row per money movement of an account. Balances are always
 -- SUM(delta_minor) over this view; no balance is ever stored.
@@ -171,6 +306,64 @@ CREATE VIEW account_movements AS
     FROM accounts;
 
 -- Queries -----------------------------------------------------------------
+
+-- Expense and income per day of a half-open range (calendar heat map).
+dailyTotals:
+SELECT local_date AS day,
+       CAST(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END) AS INTEGER) AS expense_minor,
+       CAST(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END) AS INTEGER) AS income_minor
+  FROM transactions
+ WHERE deleted_at IS NULL AND type IN ('expense', 'income')
+   AND local_date >= :fromDate AND local_date < :toDateExclusive
+ GROUP BY local_date
+ ORDER BY local_date;
+
+-- Expense per category in a half-open range (insights).
+categorySpendBetween:
+SELECT c.id AS category_id,
+       c.name AS name,
+       CAST(SUM(t.amount_minor) AS INTEGER) AS spent_minor
+  FROM transactions t
+  JOIN categories c ON c.id = t.category_id
+ WHERE t.deleted_at IS NULL AND t.type = 'expense'
+   AND t.local_date >= :fromDate AND t.local_date < :toDateExclusive
+ GROUP BY c.id, c.name;
+
+-- Every goal with the sum of its contributions.
+goalsWithSaved:
+SELECT g.**,
+       CAST(COALESCE((SELECT SUM(gc.amount_minor)
+                        FROM goal_contributions gc
+                       WHERE gc.goal_id = g.id), 0) AS INTEGER) AS saved_minor
+  FROM goals g
+ ORDER BY g.archived_at IS NOT NULL, g.completed_at IS NOT NULL, g.created_at;
+
+-- Live categories of one kind, most used since a date first.
+topCategories:
+SELECT c.**,
+       (SELECT COUNT(*)
+          FROM transactions t
+         WHERE t.category_id = c.id AND t.deleted_at IS NULL
+           AND t.local_date >= :since) AS uses
+  FROM categories c
+ WHERE c.kind = :kind AND c.archived_at IS NULL
+ ORDER BY uses DESC, c.sort_order, c.name
+ LIMIT :maxRows;
+
+-- Tags of a set of transactions (one query per list page).
+tagsForTransactions:
+SELECT tt.transaction_id AS transaction_id, t.**
+  FROM transaction_tags tt
+  JOIN tags t ON t.id = tt.tag_id
+ WHERE tt.transaction_id IN :ids
+ ORDER BY t.name;
+
+-- Number of attachments per transaction for a set of transactions.
+attachmentCounts:
+SELECT transaction_id AS transaction_id, COUNT(*) AS total
+  FROM attachments
+ WHERE transaction_id IN :ids
+ GROUP BY transaction_id;
 
 -- Balance of every account (opening balance + movements).
 accountBalances:

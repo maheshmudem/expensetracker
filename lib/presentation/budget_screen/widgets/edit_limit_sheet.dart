@@ -1,11 +1,12 @@
 import 'package:expensetracker/core/icons/category_icons.dart';
 import 'package:expensetracker/core/money/money_parser.dart';
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/core/time/local_date.dart';
 import 'package:expensetracker/features/budgets/application/budget_providers.dart';
 import 'package:expensetracker/features/budgets/domain/budget.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,8 +77,11 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
           limitMinor: limitMinor,
         );
     if (!mounted) return;
-    navigator.pop();
     final failure = result.failureOrNull;
+    if (failure == null) {
+      ref.read(hapticsProvider).success();
+    }
+    navigator.pop();
     if (failure != null) {
       messenger.showSnackBar(SnackBar(content: Text(failure.message)));
     }
@@ -85,6 +89,7 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final money = ref.watch(moneyFormatterProvider);
     final symbol = money.currency.symbol;
     final status = widget.status;
@@ -95,9 +100,9 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: Container(
-        decoration: const BoxDecoration(
-          color: AppTheme.surfaceLight,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: EdgeInsets.fromLTRB(5.w, 2.h, 5.w, 3.h),
         child: Column(
@@ -110,7 +115,7 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppTheme.outlineLight,
+                  color: colors.outline,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -124,7 +129,7 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: category.color.withAlpha(20),
+                    color: category.color.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
@@ -144,14 +149,14 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                         style: AppFonts.ibmPlexSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF1A1A1A),
+                          color: colors.textPrimary,
                         ),
                       ),
                       Text(
                         'Current spend: ${money.format(status.spentMinor)}',
                         style: AppFonts.ibmPlexSans(
                           fontSize: 12,
-                          color: const Color(0xFF777777),
+                          color: colors.textSecondary,
                         ),
                       ),
                     ],
@@ -166,7 +171,7 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
               style: AppFonts.ibmPlexSans(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFF444444),
+                color: colors.textSecondary,
               ),
             ),
             SizedBox(height: 1.h),
@@ -184,14 +189,14 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
               style: AppFonts.ibmPlexSans(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: const Color(0xFF1A1A1A),
+                color: colors.textPrimary,
               ),
               decoration: InputDecoration(
                 prefixText: '$symbol ',
                 prefixStyle: AppFonts.ibmPlexSans(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.primary,
+                  color: colors.brand,
                 ),
                 hintText: '0',
                 helperText:
@@ -200,17 +205,14 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                 helperMaxLines: 2,
                 errorText: _error,
                 filled: true,
-                fillColor: AppTheme.surfaceVariantLight,
+                fillColor: colors.surfaceMuted,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppTheme.primary,
-                    width: 2,
-                  ),
+                  borderSide: BorderSide(color: colors.brand, width: 2),
                 ),
               ),
               onChanged: (_) => setState(() => _error = null),
@@ -227,18 +229,19 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                   ActionChip(
                     label: Text('$symbol$amount'),
                     onPressed: () {
+                      ref.read(hapticsProvider).selection();
                       _controller.text = amount.toString();
                       setState(() => _error = null);
                     },
-                    backgroundColor: AppTheme.surfaceVariantLight,
+                    backgroundColor: colors.surfaceMuted,
                     labelStyle: AppFonts.ibmPlexSans(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: AppTheme.primary,
+                      color: colors.brand,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
-                      side: const BorderSide(color: AppTheme.outlineLight),
+                      side: BorderSide(color: colors.outline),
                     ),
                   ),
               ],
@@ -256,13 +259,13 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      side: const BorderSide(color: AppTheme.outlineLight),
+                      side: BorderSide(color: colors.outline),
                     ),
                     child: Text(
                       'Cancel',
                       style: AppFonts.ibmPlexSans(
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF555555),
+                        color: colors.textSecondary,
                       ),
                     ),
                   ),
@@ -273,8 +276,8 @@ class _EditLimitSheetState extends ConsumerState<EditLimitSheet> {
                   child: ElevatedButton(
                     onPressed: _saving ? null : _save,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
+                      backgroundColor: colors.brandStrong,
+                      foregroundColor: colors.onBrand,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

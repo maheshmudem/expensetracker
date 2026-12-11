@@ -1,3 +1,4 @@
+import 'package:expensetracker/core/platform/haptics.dart';
 import 'package:expensetracker/core/providers.dart';
 import 'package:expensetracker/core/time/local_date.dart';
 import 'package:expensetracker/features/reports/application/report_providers.dart';
@@ -5,8 +6,11 @@ import 'package:expensetracker/presentation/reports_screen/widgets/category_brea
 import 'package:expensetracker/presentation/reports_screen/widgets/money_overview_widget.dart';
 import 'package:expensetracker/presentation/reports_screen/widgets/spent_summary_widget.dart';
 import 'package:expensetracker/presentation/reports_screen/widgets/total_assets_widget.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
+import 'package:expensetracker/widget/app_navigation.dart';
+import 'package:expensetracker/widget/staggered_entrance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -23,10 +27,11 @@ class ReportsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     final month = ref.watch(selectedReportMonthProvider);
     final currentMonth = ref.watch(currentMonthProvider);
     final isTablet = MediaQuery.of(context).size.width >= 600;
+    final bottomPad = AppNavigation.bottomClearance(context) + 16;
 
     // The same section widgets feed both layouts.
     final spent = SpentSummaryWidget(month: month);
@@ -37,15 +42,16 @@ class ReportsScreen extends ConsumerWidget {
       style: AppFonts.ibmPlexSans(
         fontSize: 17,
         fontWeight: FontWeight.w700,
-        color: const Color(0xFF1A1A1A),
+        color: colors.textPrimary,
       ),
     );
     final categories = CategoryBreakdownWidget(month: month);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: colors.background,
       appBar: AppBar(
-        backgroundColor: AppTheme.backgroundLight,
+        backgroundColor: colors.background,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 1,
         automaticallyImplyLeading: false,
@@ -54,7 +60,7 @@ class ReportsScreen extends ConsumerWidget {
           style: AppFonts.ibmPlexSans(
             fontSize: 22,
             fontWeight: FontWeight.w700,
-            color: theme.colorScheme.onSurface,
+            color: colors.textPrimary,
           ),
         ),
         actions: [
@@ -62,22 +68,22 @@ class ReportsScreen extends ConsumerWidget {
           InkWell(
             key: const Key('report_month_chip'),
             onTap: () => _showMonthPicker(context, currentMonth),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
             child: Container(
               margin: const EdgeInsets.only(right: 16),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: AppTheme.surfaceLight,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.outlineLight),
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.outline),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.calendar_month_outlined,
                     size: 16,
-                    color: AppTheme.primary,
+                    color: colors.brand,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -88,7 +94,7 @@ class ReportsScreen extends ConsumerWidget {
                     style: AppFonts.ibmPlexSans(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.primary,
+                      color: colors.brand,
                     ),
                   ),
                 ],
@@ -99,6 +105,7 @@ class ReportsScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         top: false,
+        bottom: false,
         child: isTablet
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,9 +114,13 @@ class ReportsScreen extends ConsumerWidget {
                     flex: 6,
                     child: SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 100),
+                      padding: EdgeInsets.fromLTRB(16, 8, 8, bottomPad),
                       child: Column(
-                        children: [spent, const SizedBox(height: 16), overview],
+                        children: [
+                          StaggeredItem(index: 0, child: spent),
+                          const SizedBox(height: 16),
+                          StaggeredItem(index: 1, child: overview),
+                        ],
                       ),
                     ),
                   ),
@@ -117,15 +128,15 @@ class ReportsScreen extends ConsumerWidget {
                     flex: 4,
                     child: SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(8, 8, 16, 100),
+                      padding: EdgeInsets.fromLTRB(8, 8, 16, bottomPad),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          assets,
+                          const StaggeredItem(index: 0, child: assets),
                           const SizedBox(height: 16),
-                          categoriesTitle,
+                          StaggeredItem(index: 1, child: categoriesTitle),
                           const SizedBox(height: 10),
-                          categories,
+                          StaggeredItem(index: 2, child: categories),
                         ],
                       ),
                     ),
@@ -134,19 +145,19 @@ class ReportsScreen extends ConsumerWidget {
               )
             : SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                padding: EdgeInsets.fromLTRB(16, 8, 16, bottomPad),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    spent,
+                    StaggeredItem(index: 0, child: spent),
                     const SizedBox(height: 16),
-                    assets,
+                    const StaggeredItem(index: 1, child: assets),
                     const SizedBox(height: 16),
-                    overview,
+                    StaggeredItem(index: 2, child: overview),
                     const SizedBox(height: 24),
-                    categoriesTitle,
+                    StaggeredItem(index: 3, child: categoriesTitle),
                     const SizedBox(height: 10),
-                    categories,
+                    StaggeredItem(index: 4, child: categories),
                   ],
                 ),
               ),
@@ -161,73 +172,93 @@ class ReportsScreen extends ConsumerWidget {
     ];
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
+      backgroundColor: context.colors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Select Month',
-                style: AppFonts.ibmPlexSans(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        final motion = AppMotion.of(sheetContext);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.outline,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Consumer(
-                builder: (context, ref, _) {
-                  final selected = ref.watch(selectedReportMonthProvider);
-                  return Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final m in months)
-                        InkWell(
-                          onTap: () {
-                            ref
-                                .read(selectedReportMonthProvider.notifier)
-                                .select(m);
-                            Navigator.pop(sheetContext);
-                          },
-                          borderRadius: BorderRadius.circular(10),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: m == selected
-                                  ? AppTheme.primary
-                                  : AppTheme.surfaceVariantLight,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              m.longLabel,
-                              style: AppFonts.ibmPlexSans(
-                                fontWeight: FontWeight.w600,
+                const SizedBox(height: 16),
+                Text(
+                  'Select Month',
+                  style: AppFonts.ibmPlexSans(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final selected = ref.watch(selectedReportMonthProvider);
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final m in months)
+                          InkWell(
+                            onTap: () {
+                              ref.read(hapticsProvider).selection();
+                              ref
+                                  .read(selectedReportMonthProvider.notifier)
+                                  .select(m);
+                              Navigator.pop(sheetContext);
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: AnimatedContainer(
+                              duration: motion.short,
+                              curve: AppMotion.standard,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
                                 color: m == selected
-                                    ? Colors.white
-                                    : const Color(0xFF555555),
+                                    ? colors.brandStrong
+                                    : colors.surfaceMuted,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                m.longLabel,
+                                style: AppFonts.ibmPlexSans(
+                                  fontWeight: FontWeight.w600,
+                                  color: m == selected
+                                      ? colors.onBrand
+                                      : colors.textSecondary,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-            ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

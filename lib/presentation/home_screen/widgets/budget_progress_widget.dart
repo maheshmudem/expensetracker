@@ -1,13 +1,14 @@
 import 'package:expensetracker/core/icons/category_icons.dart';
 import 'package:expensetracker/features/budgets/domain/budget.dart';
 import 'package:expensetracker/features/settings/application/settings_providers.dart';
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
+import 'package:expensetracker/theme/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Card with one progress row per budgeted category.
-class BudgetProgressWidget extends StatefulWidget {
+/// Card with one animated progress row per budgeted category.
+class BudgetProgressWidget extends StatelessWidget {
   /// Creates the card for [budgets], shown in the given order.
   const BudgetProgressWidget({super.key, required this.budgets});
 
@@ -15,65 +16,36 @@ class BudgetProgressWidget extends StatefulWidget {
   final List<CategoryBudgetStatus> budgets;
 
   @override
-  State<BudgetProgressWidget> createState() => _BudgetProgressWidgetState();
-}
-
-class _BudgetProgressWidgetState extends State<BudgetProgressWidget>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _barController;
-  late Animation<double> _barAnim;
-
-  @override
-  void initState() {
-    super.initState();
-    _barController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _barAnim = CurvedAnimation(
-      parent: _barController,
-      curve: Curves.easeOutCubic,
-    );
-    Future.microtask(() {
-      if (mounted) _barController.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _barController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
         decoration: BoxDecoration(
-          color: AppTheme.surfaceLight,
-          borderRadius: BorderRadius.circular(16),
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colors.outlineMuted),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withAlpha(13),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
+              color: colors.shadow.withValues(alpha: 0.08),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Column(
-          children: List.generate(widget.budgets.length, (index) {
-            final budget = widget.budgets[index];
+          children: List.generate(budgets.length, (index) {
+            final budget = budgets[index];
             return Column(
               key: ValueKey(budget.category.id),
               children: [
-                _BudgetItemRow(budget: budget, barAnimation: _barAnim),
-                if (index < widget.budgets.length - 1)
+                _BudgetItemRow(budget: budget),
+                if (index < budgets.length - 1)
                   Divider(
                     height: 1,
                     indent: 16,
                     endIndent: 16,
-                    color: AppTheme.outlineVariantLight,
+                    color: colors.outlineMuted,
                   ),
               ],
             );
@@ -85,20 +57,21 @@ class _BudgetProgressWidgetState extends State<BudgetProgressWidget>
 }
 
 class _BudgetItemRow extends ConsumerWidget {
-  final CategoryBudgetStatus budget;
-  final Animation<double> barAnimation;
+  const _BudgetItemRow({required this.budget});
 
-  const _BudgetItemRow({required this.budget, required this.barAnimation});
+  final CategoryBudgetStatus budget;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final colors = context.colors;
+    final motion = AppMotion.of(context);
     final money = ref.watch(moneyFormatterProvider);
     final category = budget.category;
     final state = budget.state;
     final progressColor = switch (state) {
-      BudgetState.over => AppTheme.error,
-      BudgetState.nearLimit => AppTheme.warning,
+      BudgetState.over => colors.danger,
+      BudgetState.nearLimit => colors.warning,
       BudgetState.onTrack || BudgetState.noBudget => category.color,
     };
 
@@ -110,15 +83,15 @@ class _BudgetItemRow extends ConsumerWidget {
           Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  color: category.color.withAlpha(31),
-                  borderRadius: BorderRadius.circular(8),
+                  color: category.color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   CategoryIcons.of(category.iconKey),
-                  size: 16,
+                  size: 17,
                   color: category.color,
                 ),
               ),
@@ -130,7 +103,7 @@ class _BudgetItemRow extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
@@ -154,7 +127,7 @@ class _BudgetItemRow extends ConsumerWidget {
                           style: AppFonts.ibmPlexSans(
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: colors.textSecondary,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -167,7 +140,7 @@ class _BudgetItemRow extends ConsumerWidget {
                       style: AppFonts.ibmPlexSans(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.error,
+                        color: colors.danger,
                       ),
                     )
                   else
@@ -176,7 +149,7 @@ class _BudgetItemRow extends ConsumerWidget {
                       style: AppFonts.ibmPlexSans(
                         fontSize: 10,
                         fontWeight: FontWeight.w400,
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: colors.textSecondary,
                       ),
                     ),
                 ],
@@ -186,11 +159,13 @@ class _BudgetItemRow extends ConsumerWidget {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(100),
-            child: AnimatedBuilder(
-              animation: barAnimation,
-              builder: (_, _) => LinearProgressIndicator(
-                value: budget.progress * barAnimation.value,
-                backgroundColor: AppTheme.outlineVariantLight,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: budget.progress),
+              duration: motion.long,
+              curve: AppMotion.standard,
+              builder: (_, value, _) => LinearProgressIndicator(
+                value: value,
+                backgroundColor: colors.outlineMuted,
                 valueColor: AlwaysStoppedAnimation<Color>(progressColor),
                 minHeight: 6,
               ),

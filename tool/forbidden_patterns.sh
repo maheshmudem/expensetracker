@@ -46,6 +46,10 @@ check "network client in app code" \
 check "shared_preferences (use the encrypted database or SecureStore)" \
   'package:shared_preferences' lib
 
+# Notification text can appear on the lock screen: never format money into it.
+check "money formatting inside reminders (never include amounts in notifications)" \
+  'MoneyFormatter|moneyFormatterProvider' lib/features/reminders lib/core/platform/notification_gateway.dart lib/core/platform/planned_reminder.dart
+
 if [ -f env.json ] || [ -f .env ]; then
   echo "FORBIDDEN: env.json / .env must not exist in the repository"
   status=1

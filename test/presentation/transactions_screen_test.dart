@@ -1,9 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show Variable;
 import 'package:expensetracker/core/database/app_database.dart';
+import 'package:expensetracker/features/attachments/data/drift_attachment_repository.dart';
+import 'package:expensetracker/features/recurring/data/drift_recurring_repository.dart';
+import 'package:expensetracker/features/tags/data/drift_tag_repository.dart';
 import 'package:expensetracker/features/transactions/application/transaction_providers.dart';
 import 'package:expensetracker/features/transactions/data/drift_transaction_repository.dart';
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
+import 'package:expensetracker/presentation/add_expense_screen/add_expense_screen.dart';
 import 'package:expensetracker/presentation/home_screen/home_screen.dart';
 import 'package:expensetracker/presentation/transactions_screen/transactions_screen.dart';
 import 'package:expensetracker/routes/app_routes.dart';
@@ -12,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/feature_builders.dart';
 import '../helpers/pump_app.dart';
 import '../helpers/test_database.dart';
 
@@ -392,4 +399,99 @@ void main() {
 
     await disposeApp(tester, db);
   });
+
+  testWidgets('swipe right opens edit without deleting the transaction', (
+    tester,
+  ) async {
+    final db = await signedInDatabase();
+    final ids = await seed(db, [expense(7342, merchant: 'Whole Foods')]);
+    final repository = DriftTransactionRepository(db);
+    await pumpApp(tester, db);
+    await openTransactions(tester);
+
+    await act(
+      tester,
+      () => tester.drag(row('Whole Foods'), const Offset(600, 0)),
+    );
+    expect(find.byType(AddExpenseScreen), findsOneWidget);
+    expect(find.text('Edit Transaction'), findsOneWidget);
+
+    await act(tester, () => tester.tap(find.byTooltip('Back')));
+    expect(find.byType(TransactionsScreen), findsOneWidget);
+    expect(row('Whole Foods'), findsOneWidget);
+    expect(await repository.getById(ids.first), isNotNull);
+
+    await disposeApp(tester, db);
+  });
+
+  testWidgets(
+    'tile displays tag pills (+N overflow), receipt and recurring badges',
+    (tester) async {
+      final db = await signedInDatabase();
+      await withClock(testClock, () async {
+        final recurringRepo = DriftRecurringRepository(db);
+        await recurringRepo.create(
+          recurringExpense(
+            1599,
+            startDate: '2026-07-26',
+            merchant: 'Cloud Suite',
+            categoryId: 'cat_bills',
+          ),
+        );
+        await recurringRepo.materializeDue('2026-07-26');
+        final tx = (await db.select(db.transactions).get()).single;
+
+        final tagRepo = DriftTagRepository(db);
+        final tagIds = <String>[];
+        for (final name in ['Alpha', 'Beta', 'Gamma', 'Delta']) {
+          tagIds.add(
+            (await tagRepo.create(
+              name: name,
+              colorArgb: 0xFF1565C0,
+            )).valueOrNull!,
+          );
+        }
+        await tagRepo.setTagsFor(tx.id, tagIds);
+        await DriftAttachmentRepository(db).add(
+          tx.id,
+          Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+          'image/png',
+        );
+      });
+      await pumpApp(tester, db);
+      await openTransactions(tester);
+
+      final tile = row('Cloud Suite');
+      expect(tile, findsOneWidget);
+      expect(
+        find.descendant(
+          of: tile,
+          matching: find.byIcon(Icons.attach_file_rounded),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.byIcon(Icons.repeat_rounded)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text('Alpha')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text('Beta')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text('Delta')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text('+1')),
+        findsOneWidget,
+      );
+
+      await disposeApp(tester, db);
+    },
+  );
 }

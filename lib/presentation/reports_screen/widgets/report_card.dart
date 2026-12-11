@@ -1,8 +1,8 @@
+import 'package:expensetracker/theme/app_colors.dart';
 import 'package:expensetracker/theme/app_fonts.dart';
-import 'package:expensetracker/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
-/// The white rounded card every Analytics section sits in.
+/// Rounded surface card every Analytics section sits in.
 class ReportCard extends StatelessWidget {
   /// Creates a card around [child].
   const ReportCard({
@@ -19,16 +19,18 @@ class ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineMuted),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withAlpha(13),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -72,6 +74,7 @@ class ReportErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return ReportCard(
       child: SizedBox(
         width: double.infinity,
@@ -80,7 +83,7 @@ class ReportErrorCard extends StatelessWidget {
           textAlign: TextAlign.center,
           style: AppFonts.ibmPlexSans(
             fontSize: 13,
-            color: const Color(0xFF777777),
+            color: colors.textSecondary,
           ),
         ),
       ),

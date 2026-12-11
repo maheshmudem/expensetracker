@@ -50,3 +50,17 @@ final profileStatsProvider = StreamProvider<ProfileStats>(
       .watch(reportsRepositoryProvider)
       .watchProfileStats(ref.watch(todayProvider)),
 );
+
+/// Expense and income totals keyed by `YYYY-MM-DD` for one month.
+final dailyTotalsProvider =
+    StreamProvider.family<Map<String, DayTotals>, YearMonth>(
+      (ref, month) =>
+          ref.watch(reportsRepositoryProvider).watchDailyTotals(month),
+    );
+
+/// Total expenses recorded today, in minor units.
+final todaySpendProvider = StreamProvider<int>(
+  (ref) => ref
+      .watch(reportsRepositoryProvider)
+      .watchDayExpense(ref.watch(todayProvider)),
+);

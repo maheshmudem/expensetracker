@@ -7,6 +7,7 @@ import 'package:expensetracker/features/transactions/data/drift_transaction_repo
 import 'package:expensetracker/features/transactions/domain/transaction.dart';
 import 'package:expensetracker/presentation/budget_screen/budget_screen.dart';
 import 'package:expensetracker/presentation/categories_screen/categories_screen.dart';
+import 'package:expensetracker/widget/app_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,7 +36,7 @@ Future<void> _openBudget(WidgetTester tester, AppDatabase db) async {
     tester,
     () => tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(AppNavigation),
         matching: find.text('Budget'),
       ),
     ),
